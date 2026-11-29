@@ -624,44 +624,6 @@ function FeesTab() {
       </div>
 
       <PriceSimulatorCard tarifaBase={tarifaBase} tarifaPorKm={tarifaPorKm} />
-
-      <WhiteCard>
-        <CardTitle>Multiplicadores Dinâmicos</CardTitle>
-        <div className="mt-5 grid gap-6 md:grid-cols-3">
-          <div>
-            <label className="text-sm font-semibold text-pika-ink">
-              Multiplicador Horário de Pico
-            </label>
-            <input type="text" placeholder="1.0" className={inputClass()} />
-            <p className="mt-1 text-xs text-pika-muted">7h-9h e 17h-20h</p>
-          </div>
-          <div>
-            <label className="text-sm font-semibold text-pika-ink">
-              Multiplicador Madrugada
-            </label>
-            <input type="text" placeholder="1.0" className={inputClass()} />
-            <p className="mt-1 text-xs text-pika-muted">23h-5h</p>
-          </div>
-          <div>
-            <label className="text-sm font-semibold text-pika-ink">
-              Multiplicador Alta Demanda
-            </label>
-            <input type="text" placeholder="1.0" className={inputClass()} />
-            <p className="mt-1 text-xs text-pika-muted">
-              Quando demanda excede oferta
-            </p>
-          </div>
-        </div>
-        <div className="mt-6 flex justify-end border-t border-pika-border pt-5">
-          <button
-            type="button"
-            className="inline-flex items-center gap-2 rounded-xl bg-pika-primary px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-pika-primary-dark"
-          >
-            <FontAwesomeIcon icon={faFloppyDisk} className="h-4 w-4" />
-            Salvar Alterações
-          </button>
-        </div>
-      </WhiteCard>
     </div>
   );
 }

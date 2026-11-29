@@ -4,7 +4,6 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faArrowRight,
   faCalculator,
-  faClock,
   faKey,
   faLocationDot,
   faMapPin,
@@ -15,14 +14,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { cn } from "@/lib/cn";
 import { isPlaceInAngola } from "@/lib/angola-places";
 import { formatKz, parseKzInput } from "@/lib/format-kz";
-import {
-  calculateRidePrice,
-  DEFAULT_PEAK_SCHEDULE,
-  parseDatetimeLocalValue,
-  toDatetimeLocalValue,
-  WEEKDAY_LABELS,
-  type PeakDaySchedule,
-} from "@/lib/price-simulator";
+import { calculateRidePrice, DEFAULT_PEAK_SCHEDULE } from "@/lib/price-simulator";
 
 const DEFAULT_API_KEY = "AIzaSyC6QVStEYmrghpqCVrtKM4r1W1D6ykg98w";
 
@@ -55,13 +47,6 @@ export type SelectedPlace = {
 function inputClass(extra?: string) {
   return cn(
     "mt-1.5 w-full rounded-xl border border-pika-border bg-pika-page px-3 py-2.5 text-sm text-pika-ink outline-none transition placeholder:text-pika-muted/70 focus:border-pika-primary focus:bg-pika-card focus:ring-2 focus:ring-pika-primary/20",
-    extra,
-  );
-}
-
-function compactInputClass(extra?: string) {
-  return cn(
-    "w-full rounded-lg border border-pika-border bg-pika-card px-2.5 py-2 text-sm text-pika-ink outline-none transition focus:border-pika-primary focus:ring-2 focus:ring-pika-primary/20",
     extra,
   );
 }
@@ -252,63 +237,6 @@ function PlaceAutocomplete({
   );
 }
 
-function PeakScheduleEditor({
-  schedule,
-  onChange,
-}: {
-  schedule: PeakDaySchedule[];
-  onChange: (next: PeakDaySchedule[]) => void;
-}) {
-  const updateDay = (index: number, patch: Partial<PeakDaySchedule>) => {
-    const next = schedule.map((row, i) =>
-      i === index ? { ...row, ...patch } : row,
-    );
-    onChange(next);
-  };
-
-  return (
-    <div className="overflow-hidden rounded-xl border border-pika-border">
-      <div className="hidden bg-pika-page/80 px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-pika-muted sm:grid sm:grid-cols-[1fr_7rem_7rem] sm:gap-3">
-        <span>Dia</span>
-        <span>Início pico</span>
-        <span>Fim pico</span>
-      </div>
-      <ul className="divide-y divide-pika-border">
-        {WEEKDAY_LABELS.map((label, index) => (
-          <li
-            key={label}
-            className="grid gap-3 bg-pika-card px-4 py-3 sm:grid-cols-[1fr_7rem_7rem] sm:items-center sm:gap-3"
-          >
-            <span className="text-sm font-semibold text-pika-ink">{label}</span>
-            <label className="block sm:contents">
-              <span className="mb-1 block text-xs text-pika-muted sm:hidden">
-                Início pico
-              </span>
-              <input
-                type="time"
-                value={schedule[index]?.start ?? ""}
-                onChange={(e) => updateDay(index, { start: e.target.value })}
-                className={compactInputClass()}
-              />
-            </label>
-            <label className="block sm:contents">
-              <span className="mb-1 block text-xs text-pika-muted sm:hidden">
-                Fim pico
-              </span>
-              <input
-                type="time"
-                value={schedule[index]?.end ?? ""}
-                onChange={(e) => updateDay(index, { end: e.target.value })}
-                className={compactInputClass()}
-              />
-            </label>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
 export function PriceSimulatorCard({
   tarifaBase,
   tarifaPorKm,
@@ -319,16 +247,8 @@ export function PriceSimulatorCard({
   const originId = useId();
   const destId = useId();
   const apiKeyId = useId();
-  const simulationId = useId();
 
   const [apiKey, setApiKey] = useState(DEFAULT_API_KEY);
-  const [multiplicadorPico, setMultiplicadorPico] = useState("");
-  const [multiplicadorDemanda, setMultiplicadorDemanda] = useState("");
-  const [peakSchedule, setPeakSchedule] =
-    useState<PeakDaySchedule[]>(DEFAULT_PEAK_SCHEDULE);
-  const [simulationAtInput, setSimulationAtInput] = useState(() =>
-    toDatetimeLocalValue(new Date()),
-  );
 
   const [origin, setOrigin] = useState<SelectedPlace | null>(null);
   const [destination, setDestination] = useState<SelectedPlace | null>(null);
@@ -338,11 +258,6 @@ export function PriceSimulatorCard({
   const [distanceKm, setDistanceKm] = useState<number | null>(null);
   const [distanceLoading, setDistanceLoading] = useState(false);
   const [distanceError, setDistanceError] = useState<string | null>(null);
-
-  const simulationAt = useMemo(
-    () => parseDatetimeLocalValue(simulationAtInput) ?? new Date(),
-    [simulationAtInput],
-  );
 
   const fetchRouteDistance = useCallback(async () => {
     if (!origin || !destination || !apiKey.trim()) {
@@ -391,28 +306,16 @@ export function PriceSimulatorCard({
     return calculateRidePrice({
       tarifaBase: parseKzInput(tarifaBase),
       tarifaPorKm: parseKzInput(tarifaPorKm),
-      multiplicadorPicoKm: parseKzInput(multiplicadorPico),
-      multiplicadorDemandaKm: parseKzInput(multiplicadorDemanda),
+      multiplicadorPicoKm: 0,
+      multiplicadorDemandaKm: 0,
       distanceKm,
-      simulationAt,
-      peakSchedule,
+      simulationAt: new Date(),
+      peakSchedule: DEFAULT_PEAK_SCHEDULE,
     });
-  }, [
-    distanceKm,
-    tarifaBase,
-    tarifaPorKm,
-    multiplicadorPico,
-    multiplicadorDemanda,
-    simulationAt,
-    peakSchedule,
-  ]);
+  }, [distanceKm, tarifaBase, tarifaPorKm]);
 
   const perKm = parseKzInput(tarifaPorKm);
-  const picoKm = parseKzInput(multiplicadorPico);
-  const demandaKm = parseKzInput(multiplicadorDemanda);
   const canEstimate = Boolean(origin && destination && priceBreakdown);
-
-  const simulationWeekday = WEEKDAY_LABELS[simulationAt.getDay()];
 
   return (
     <section className="overflow-hidden rounded-2xl border border-pika-border bg-pika-card shadow-sm">
@@ -427,18 +330,15 @@ export function PriceSimulatorCard({
                 Simulador de Preço
               </h2>
               <p className="mt-1 max-w-xl text-sm text-pika-muted">
-                Estime corridas com tarifa base, km, pico e demanda conforme o
-                dia e hora da simulação.
+                Estime o preço da corrida com a tarifa base e o valor por
+                quilómetro.
               </p>
             </div>
           </div>
           <div className="rounded-xl border border-pika-border bg-pika-card/90 px-3 py-2 text-xs text-pika-muted shadow-sm">
             <span className="font-semibold text-pika-ink">Fórmula</span>
             <p className="mt-1 font-mono text-[11px] leading-relaxed text-pika-ink/90">
-              Base + (tarifa/km × km) + (pico/km × km)* + (demanda/km × km)†
-            </p>
-            <p className="mt-1 text-[10px] leading-snug">
-              * se horário de pico · † se demanda &gt; 0
+              Base + (tarifa/km × km)
             </p>
           </div>
         </div>
@@ -468,87 +368,6 @@ export function PriceSimulatorCard({
               Pesquisa restrita a
             </p>
             <p className="mt-0.5 text-sm font-bold text-emerald-900">Angola (ao)</p>
-          </div>
-        </div>
-
-        <div className="grid gap-4 rounded-xl border border-pika-border bg-pika-page/40 p-4 md:grid-cols-3">
-          <div>
-            <label className="text-sm font-semibold text-pika-ink">
-              Multiplicador horário de pico (Kz/km)
-            </label>
-            <p className="mt-0.5 text-xs text-pika-muted">
-              Soma ao preço quando a simulação cair num horário de pico
-            </p>
-            <input
-              type="text"
-              placeholder="0"
-              value={multiplicadorPico}
-              onChange={(e) => setMultiplicadorPico(e.target.value)}
-              className={inputClass()}
-            />
-          </div>
-          <div>
-            <label className="text-sm font-semibold text-pika-ink">
-              Multiplicador de demanda (Kz/km)
-            </label>
-            <p className="mt-0.5 text-xs text-pika-muted">
-              Valor extra por km; ignorado se for zero ou negativo
-            </p>
-            <input
-              type="text"
-              placeholder="0"
-              value={multiplicadorDemanda}
-              onChange={(e) => setMultiplicadorDemanda(e.target.value)}
-              className={inputClass()}
-            />
-          </div>
-          <div>
-            <label
-              htmlFor={simulationId}
-              className="inline-flex items-center gap-2 text-sm font-semibold text-pika-ink"
-            >
-              <FontAwesomeIcon icon={faClock} className="h-3.5 w-3.5 text-pika-muted" />
-              Data e hora da simulação
-            </label>
-            <p className="mt-0.5 text-xs text-pika-muted">
-              Define o dia da semana e se está em pico
-            </p>
-            <input
-              id={simulationId}
-              type="datetime-local"
-              value={simulationAtInput}
-              onChange={(e) => setSimulationAtInput(e.target.value)}
-              className={inputClass()}
-            />
-            {priceBreakdown ? (
-              <p
-                className={cn(
-                  "mt-2 text-xs font-medium",
-                  priceBreakdown.isPeak ? "text-orange-700" : "text-pika-muted",
-                )}
-              >
-                {simulationWeekday}
-                {priceBreakdown.isPeak
-                  ? " · em horário de pico"
-                  : " · fora do horário de pico"}
-              </p>
-            ) : null}
-          </div>
-        </div>
-
-        <div>
-          <h3 className="text-sm font-bold text-pika-ink">
-            Horários de pico por dia da semana
-          </h3>
-          <p className="mt-1 text-xs text-pika-muted">
-            Defina início e fim do pico para cada dia. Deixe vazio para dias sem
-            pico. Intervalos noturnos (ex.: 22:00–06:00) são suportados.
-          </p>
-          <div className="mt-3">
-            <PeakScheduleEditor
-              schedule={peakSchedule}
-              onChange={setPeakSchedule}
-            />
           </div>
         </div>
 
@@ -656,26 +475,6 @@ export function PriceSimulatorCard({
                       {formatKz(priceBreakdown.distancePart)}
                     </span>
                   </li>
-                  {priceBreakdown.peakPart > 0 ? (
-                    <li className="flex justify-between gap-4 text-orange-800">
-                      <span>
-                        Horário de pico · {distanceKm} km × {formatKz(picoKm)}/km
-                      </span>
-                      <span className="font-semibold">
-                        {formatKz(priceBreakdown.peakPart)}
-                      </span>
-                    </li>
-                  ) : null}
-                  {priceBreakdown.demandPart > 0 ? (
-                    <li className="flex justify-between gap-4 text-violet-800">
-                      <span>
-                        Demanda · {distanceKm} km × {formatKz(demandaKm)}/km
-                      </span>
-                      <span className="font-semibold">
-                        {formatKz(priceBreakdown.demandPart)}
-                      </span>
-                    </li>
-                  ) : null}
                   <li className="flex justify-between gap-4 border-t border-pika-border pt-2 font-bold text-pika-ink">
                     <span>Total</span>
                     <span>{formatKz(priceBreakdown.total)}</span>
