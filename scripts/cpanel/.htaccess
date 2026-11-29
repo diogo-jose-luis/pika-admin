@@ -27,3 +27,11 @@
 </IfModule>
 
 DirectoryIndex index.html
+
+# HTML sem cache: depois de um deploy o browser não pode ficar com a página
+# antiga, senão pede ficheiros que já não existem e o ecrã abre em branco.
+<IfModule mod_headers.c>
+  SetEnvIf Request_URI "^/_next/static/" pika_immutable
+  Header set Cache-Control "public, max-age=31536000, immutable" env=pika_immutable
+  Header set Cache-Control "private, no-cache, no-store, max-age=0, must-revalidate" env=!pika_immutable
+</IfModule>

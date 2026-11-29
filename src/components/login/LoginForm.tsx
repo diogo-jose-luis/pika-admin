@@ -1,23 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faEye, faEyeSlash } from "@fortawesome/free-solid-svg-icons";
 import { FaIcon } from "@/components/ui/FaIcon";
 import { ForgotPasswordModal } from "@/components/login/ForgotPasswordModal";
 import { useAuth } from "@/context/AuthContext";
 import { extractApiErrorMessage } from "@/lib/api-error";
-import { defaultRouteForNivel } from "@/lib/permissions";
-
 const labelClassName = "mb-2 block text-sm font-semibold text-neutral-900";
 const inputClassName =
   "w-full rounded-xl border border-pika-primary bg-[#f0f0f0] py-3 pl-4 text-sm text-neutral-900 outline-none transition placeholder:text-neutral-500 focus:border-pika-primary focus:ring-2 focus:ring-pika-primary/25 disabled:cursor-not-allowed disabled:opacity-60";
 const mutedTextClassName = "text-sm font-medium text-neutral-800";
 
 export function LoginForm() {
-  const router = useRouter();
   const { login, loading: authLoading } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -26,6 +22,16 @@ export function LoginForm() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [forgotOpen, setForgotOpen] = useState(false);
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("sessao") !== "expirada") return;
+    setSessionNotice("A sessão anterior expirou. Entre novamente.");
+    params.delete("sessao");
+    const next = params.toString();
+    window.history.replaceState(null, "", next ? `/login?${next}` : "/login");
+  }, []);
 
   const isPending = pending || authLoading;
 
@@ -39,13 +45,6 @@ export function LoginForm() {
       if (!remember) {
         /* sessão mantida em localStorage; "lembrar" reservado para futura duração */
       }
-      const storedUser = localStorage.getItem("user");
-      const nivel = storedUser
-        ? (JSON.parse(storedUser) as { nivel?: number }).nivel
-        : undefined;
-      router.replace(
-        typeof nivel === "number" ? defaultRouteForNivel(nivel) : "/dashboard",
-      );
     } catch (err) {
       setError(
         extractApiErrorMessage(
@@ -126,6 +125,15 @@ export function LoginForm() {
               </span>
             </span>
           </label>
+
+          {sessionNotice ? (
+            <div
+              className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950"
+              role="status"
+            >
+              <p>{sessionNotice}</p>
+            </div>
+          ) : null}
 
           {error ? (
             <div

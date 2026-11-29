@@ -1,23 +1,25 @@
 "use client";
 
 import { useAuth } from "@/context/AuthContext";
+import { clearAuthBounce, markAuthBounce } from "@/lib/browser-session";
 import { defaultRouteForNivel } from "@/lib/permissions";
-import { useRouter } from "next/navigation";
+import { FORCE_LOGOUT_QUERY } from "@/lib/session-user";
 import { useEffect } from "react";
 import { FaIcon } from "@/components/ui/FaIcon";
 
 export function HomeRedirect() {
   const { user, loading } = useAuth();
-  const router = useRouter();
 
   useEffect(() => {
     if (loading) return;
     if (user) {
-      router.replace(defaultRouteForNivel(user.nivel));
+      clearAuthBounce();
+      markAuthBounce();
+      window.location.replace(defaultRouteForNivel(user.nivel));
       return;
     }
-    router.replace("/login");
-  }, [loading, user, router]);
+    window.location.replace(`/login?${FORCE_LOGOUT_QUERY}=1`);
+  }, [loading, user]);
 
   return (
     <div className="flex min-h-svh flex-col items-center justify-center gap-3 bg-pika-page text-pika-muted">

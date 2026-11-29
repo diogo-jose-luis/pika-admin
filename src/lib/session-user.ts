@@ -5,6 +5,50 @@ export const SESSION_COOKIE = "pika_session";
 export const USER_COOKIE = "pika_user";
 export const TOKEN_COOKIE = "pika_token";
 
+/** Pedido de logout que o middleware usa para apagar cookies httpOnly. */
+export const FORCE_LOGOUT_QUERY = "sair";
+
+export const SESSION_MAX_AGE = 60 * 60 * 24 * 7;
+
+const sessionCookieBase = {
+  httpOnly: true,
+  sameSite: "lax" as const,
+  path: "/",
+  secure: process.env.NODE_ENV === "production",
+};
+
+type SessionCookieJar = {
+  set: (
+    name: string,
+    value: string,
+    options: {
+      httpOnly: boolean;
+      sameSite: "lax";
+      path: string;
+      maxAge: number;
+      secure: boolean;
+    },
+  ) => void;
+};
+
+export function writeSessionCookies(
+  jar: SessionCookieJar,
+  token: string,
+  userJson: string,
+) {
+  const options = { ...sessionCookieBase, maxAge: SESSION_MAX_AGE };
+  jar.set(SESSION_COOKIE, "1", options);
+  jar.set(TOKEN_COOKIE, token, options);
+  jar.set(USER_COOKIE, userJson, options);
+}
+
+export function expireSessionCookies(jar: SessionCookieJar) {
+  const options = { ...sessionCookieBase, maxAge: 0 };
+  jar.set(SESSION_COOKIE, "", options);
+  jar.set(TOKEN_COOKIE, "", options);
+  jar.set(USER_COOKIE, "", options);
+}
+
 export type SessionUser = {
   email: string;
   displayName: string;

@@ -1,10 +1,12 @@
 "use client";
 
 import { useAuth } from "@/context/AuthContext";
+import { clearAuthBounce } from "@/lib/browser-session";
 import {
   canAccessPath,
   fallbackRouteForNivel,
 } from "@/lib/permissions";
+import { FORCE_LOGOUT_QUERY } from "@/lib/session-user";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { FaIcon } from "@/components/ui/FaIcon";
@@ -17,9 +19,10 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (loading) return;
     if (!user) {
-      router.replace("/login");
+      window.location.replace(`/login?${FORCE_LOGOUT_QUERY}=1`);
       return;
     }
+    clearAuthBounce();
     if (!canAccessPath(user.nivel, pathname)) {
       router.replace(fallbackRouteForNivel(user.nivel));
     }

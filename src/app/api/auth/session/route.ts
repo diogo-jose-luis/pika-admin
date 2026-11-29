@@ -1,18 +1,10 @@
 import { parseAuthUser } from "@/lib/auth-types";
 import {
-  SESSION_COOKIE,
-  TOKEN_COOKIE,
-  USER_COOKIE,
+  expireSessionCookies,
   serializeSessionUserFromAuth,
+  writeSessionCookies,
 } from "@/lib/session-user";
 import { NextRequest, NextResponse } from "next/server";
-
-const cookieOpts = {
-  httpOnly: true,
-  sameSite: "lax" as const,
-  path: "/",
-  maxAge: 60 * 60 * 24 * 7,
-};
 
 export async function POST(request: NextRequest) {
   let body: unknown;
@@ -35,20 +27,12 @@ export async function POST(request: NextRequest) {
   }
 
   const response = NextResponse.json({ ok: true });
-  response.cookies.set(SESSION_COOKIE, "1", cookieOpts);
-  response.cookies.set(TOKEN_COOKIE, token, cookieOpts);
-  response.cookies.set(
-    USER_COOKIE,
-    serializeSessionUserFromAuth(user),
-    cookieOpts,
-  );
+  writeSessionCookies(response.cookies, token, serializeSessionUserFromAuth(user));
   return response;
 }
 
 export async function DELETE() {
   const response = NextResponse.json({ ok: true });
-  response.cookies.delete(SESSION_COOKIE);
-  response.cookies.delete(TOKEN_COOKIE);
-  response.cookies.delete(USER_COOKIE);
+  expireSessionCookies(response.cookies);
   return response;
 }

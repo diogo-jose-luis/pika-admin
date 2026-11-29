@@ -13,10 +13,17 @@ import axios, { AxiosError } from "axios";
 import type { AuthUser } from "@/lib/auth-types";
 import { parseAuthUser, unwrapApiData } from "@/lib/auth-types";
 import {
-  IS_STATIC_EXPORT,
-  resolveApiBaseUrl,
-  resolveBrowserApiBaseUrl,
-} from "@/lib/apiBaseUrl";
+  clearAuthBounce,
+  clearSessionCookie,
+  clearStoredSession,
+  consumeAuthBounce,
+  readStoredSession,
+  syncSessionCookie,
+  writeStoredSession,
+} from "@/lib/browser-session";
+import { IS_STATIC_EXPORT, resolveApiBaseUrl, resolveBrowserApiBaseUrl } from "@/lib/apiBaseUrl";
+import { FORCE_LOGOUT_QUERY } from "@/lib/session-user";
+import { CHUNK_RELOAD_KEY } from "@/lib/storage-keys";
 
 interface AuthType {
   user: AuthUser | null;
@@ -31,18 +38,13 @@ interface AuthType {
 
 const AuthContext = createContext<AuthType | null>(null);
 
-const STORAGE_TOKEN = "token";
-const STORAGE_USER = "user";
-
 async function persistSession(token: string, user: AuthUser) {
-  localStorage.setItem(STORAGE_TOKEN, token);
-  localStorage.setItem(STORAGE_USER, JSON.stringify(user));
+  writeStoredSession(token, user);
   if (IS_STATIC_EXPORT) return;
-  await fetch("/api/auth/session", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ token, user }),
-  });
+  const ok = await syncSessionCookie(token, user);
+  if (!ok) {
+    throw new Error("Não foi possível gravar a sessão neste navegador.");
+  }
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -55,29 +57,60 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const api_url = resolveBrowserApiBaseUrl();
 
   useEffect(() => {
-    const storedToken = localStorage.getItem(STORAGE_TOKEN);
-    const storedUser = localStorage.getItem(STORAGE_USER);
-
-    if (!storedToken || !storedUser) {
-      setLoading(false);
-      return;
-    }
+    let cancelled = false;
 
     try {
-      const parsed = parseAuthUser(JSON.parse(storedUser));
-      if (!parsed) {
-        localStorage.removeItem(STORAGE_TOKEN);
-        localStorage.removeItem(STORAGE_USER);
+      sessionStorage.removeItem(CHUNK_RELOAD_KEY);
+      const url = new URL(window.location.href);
+      if (url.searchParams.has("_pika")) {
+        url.searchParams.delete("_pika");
+        const search = url.searchParams.toString();
+        window.history.replaceState(
+          null,
+          "",
+          `${url.pathname}${search ? `?${search}` : ""}${url.hash}`,
+        );
+      }
+    } catch {
+      /* ignore */
+    }
+
+    (async () => {
+      const onLogin =
+        typeof window !== "undefined" &&
+        window.location.pathname.startsWith("/login");
+
+      if (onLogin && consumeAuthBounce()) {
+        clearStoredSession();
+        await clearSessionCookie();
+        const url = new URL(window.location.href);
+        url.searchParams.set("sessao", "expirada");
+        window.history.replaceState(null, "", `${url.pathname}?${url.searchParams.toString()}`);
+        if (!cancelled) setLoading(false);
+        return;
+      }
+
+      const stored = readStoredSession();
+      if (!stored) {
+        if (!cancelled) setLoading(false);
+        return;
+      }
+
+      const synced = await syncSessionCookie(stored.token, stored.user);
+      if (cancelled) return;
+      if (!synced) {
         setLoading(false);
         return;
       }
-      setToken(storedToken);
-      setUser(parsed);
-    } catch {
-      localStorage.removeItem(STORAGE_TOKEN);
-      localStorage.removeItem(STORAGE_USER);
-    }
-    setLoading(false);
+
+      setToken(stored.token);
+      setUser(stored.user);
+      setLoading(false);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const http = useMemo(
@@ -100,15 +133,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (isLoggingOutRef.current) return;
     isLoggingOutRef.current = true;
     const currentToken = token;
-    localStorage.removeItem(STORAGE_TOKEN);
-    localStorage.removeItem(STORAGE_USER);
-    if (!IS_STATIC_EXPORT) {
-      void fetch("/api/auth/session", { method: "DELETE" });
-    }
-    if (currentToken) {
-      void http.post("/logout").catch(() => undefined);
-    }
-    window.location.href = "/login";
+    clearStoredSession();
+    clearAuthBounce();
+    setToken(null);
+    setUser(null);
+
+    void (async () => {
+      if (currentToken) {
+        void http.post("/logout").catch(() => undefined);
+      }
+      await Promise.race([
+        clearSessionCookie(),
+        new Promise((resolve) => setTimeout(resolve, 1500)),
+      ]);
+      window.location.replace(`/login?${FORCE_LOGOUT_QUERY}=1`);
+    })();
   }, [http, token]);
 
   useEffect(() => {
@@ -116,21 +155,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       (response) => response,
       (error: AxiosError<{ message?: string; error?: string }>) => {
         const status = error?.response?.status;
-        const apiMessage =
-          String(error?.response?.data?.message || "").toLowerCase() +
-          " " +
-          String(error?.response?.data?.error || "").toLowerCase();
-        const tokenExpired =
-          status === 401 ||
-          status === 419 ||
-          apiMessage.includes("token") ||
-          apiMessage.includes("unauth");
-
         const isLoginPage =
           typeof window !== "undefined" &&
           window.location.pathname.startsWith("/login");
 
-        if (tokenExpired && !isLoginPage) {
+        if ((status === 401 || status === 419) && !isLoginPage) {
           logout();
         }
 
@@ -153,6 +182,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!authUser) {
       throw new Error("Dados do utilizador inválidos.");
     }
+    clearAuthBounce();
     setToken(payload.token);
     setUser(authUser);
     await persistSession(payload.token, authUser);
