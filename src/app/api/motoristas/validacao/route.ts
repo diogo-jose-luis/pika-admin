@@ -1,4 +1,8 @@
 import { NextResponse } from "next/server";
+import {
+  deliverDriverAuthorizedNotices,
+  driversPendingAuthorization,
+} from "@/lib/driver-authorized-notice";
 import { getFirestore } from "@/lib/firebase-admin";
 import { sendUserPushNotifications } from "@/lib/push-notifications";
 import { normalizeUserValidacao } from "@/lib/users-validacao";
@@ -6,11 +10,6 @@ import { normalizeUserValidacao } from "@/lib/users-validacao";
 export const dynamic = "force-dynamic";
 
 const BATCH_LIMIT = 450;
-
-const AUTHORIZE_PUSH = {
-  title: "Motorista autorizado",
-  body: "A sua conta de motorista foi autorizada. Já pode aceitar corridas.",
-} as const;
 
 const DEAUTHORIZE_PUSH = {
   title: "Autorização removida",
@@ -57,6 +56,10 @@ export async function PATCH(request: Request) {
       ? { isDriver: true, validacao: 1 }
       : { validacao: 0 };
 
+    const pending = authorized
+      ? await driversPendingAuthorization(db, ids)
+      : [];
+
     for (let i = 0; i < ids.length; i += BATCH_LIMIT) {
       const chunk = ids.slice(i, i + BATCH_LIMIT);
       const batch = db.batch();
@@ -66,20 +69,28 @@ export async function PATCH(request: Request) {
       await batch.commit();
     }
 
-    const push = authorized ? AUTHORIZE_PUSH : DEAUTHORIZE_PUSH;
-    const { processed: notified } = await sendUserPushNotifications(
-      ids.map((userId) => ({
-        userId,
-        title: push.title,
-        body: push.body,
-      })),
-    );
+    const approvalNotice = authorized
+      ? await deliverDriverAuthorizedNotices(pending)
+      : { notified: 0, emailed: 0, emailMissing: 0, emailFailed: 0 };
+
+    const { processed: notified } = authorized
+      ? { processed: approvalNotice.notified }
+      : await sendUserPushNotifications(
+          ids.map((userId) => ({
+            userId,
+            title: DEAUTHORIZE_PUSH.title,
+            body: DEAUTHORIZE_PUSH.body,
+          })),
+        );
 
     return NextResponse.json({
       updated: ids.length,
       authorized,
       validacao: authorized ? 1 : 0,
       notified,
+      emailed: approvalNotice.emailed,
+      emailMissing: approvalNotice.emailMissing,
+      emailFailed: approvalNotice.emailFailed,
     });
   } catch (error) {
     console.error("[motoristas validacao PATCH]", error);

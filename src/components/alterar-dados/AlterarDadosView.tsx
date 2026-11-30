@@ -371,6 +371,7 @@ export function AlterarDadosView() {
                     <th className="whitespace-nowrap px-4 py-3">Utilizador</th>
                     <th className="whitespace-nowrap px-4 py-3">Contacto</th>
                     <th className="whitespace-nowrap px-4 py-3">Empresa</th>
+                    <th className="whitespace-nowrap px-4 py-3">Matrícula</th>
                     <th className="whitespace-nowrap px-4 py-3">Pedido</th>
                     <th className="whitespace-nowrap px-4 py-3">Estado</th>
                     <th className="whitespace-nowrap px-4 py-3 text-right">Ações</th>
@@ -569,6 +570,9 @@ function RequestTableRow({
         </div>
       </td>
       <td className="px-4 py-3 text-pika-ink">{row.nomeEmpresa}</td>
+      <td className="whitespace-nowrap px-4 py-3 font-medium text-pika-ink">
+        {row.matricula}
+      </td>
       <td className="whitespace-nowrap px-4 py-3">
         <span className="inline-flex items-center gap-1.5 text-pika-muted">
           <FontAwesomeIcon icon={faClock} className="h-3 w-3" />
@@ -671,6 +675,7 @@ function RequestCard({
       </div>
       <p className="mt-3 text-sm text-pika-ink">{row.telefone}</p>
       <p className="text-xs text-pika-muted">{row.nomeEmpresa}</p>
+      <p className="text-xs text-pika-ink">Matrícula: {row.matricula}</p>
       <div className="mt-3 flex flex-wrap gap-2">
         <button
           type="button"

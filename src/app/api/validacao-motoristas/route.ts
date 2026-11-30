@@ -1,11 +1,13 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { NextResponse } from "next/server";
+import { notifyDriversOfValidationDecision } from "@/lib/driver-authorized-notice";
 import { getFirestore } from "@/lib/firebase-admin";
 import type { UserDoc } from "@/lib/drivers";
 import {
   computeValidacaoSummary,
   mapDriverSelectOption,
   mapValidacaoMotoristaRow,
+  normalizeStatusCode,
   sortValidacaoRows,
   type ValidacaoMotoristaDoc,
 } from "@/lib/validacao-motorista";
@@ -155,14 +157,21 @@ export async function PATCH(request: Request) {
     const snapshots = await db.getAll(...refs);
 
     const motoristaIds: string[] = [];
+    const noticeDriverIds: string[] = [];
     const batch = db.batch();
 
     for (const snap of snapshots) {
       if (!snap.exists) continue;
+      const current = snap.data() as ValidacaoMotoristaDoc;
       batch.update(snap.ref, payload);
-      if (statusCode === 1) {
-        const driverId = refToDocId((snap.data() as ValidacaoMotoristaDoc).motorista_id);
-        if (driverId) motoristaIds.push(driverId);
+      const driverId = refToDocId(current.motorista_id);
+      if (!driverId) continue;
+      if (statusCode === 1) motoristaIds.push(driverId);
+      if (
+        (statusCode === 1 || statusCode === 2) &&
+        normalizeStatusCode(current.status) !== statusCode
+      ) {
+        noticeDriverIds.push(driverId);
       }
     }
 
@@ -170,6 +179,18 @@ export async function PATCH(request: Request) {
 
     if (statusCode === 1 && motoristaIds.length > 0) {
       await activateDriversForApproved(db, motoristaIds);
+    }
+
+    if (noticeDriverIds.length > 0) {
+      try {
+        await notifyDriversOfValidationDecision(
+          db,
+          noticeDriverIds,
+          statusCode === 1 ? "approved" : "rejected",
+        );
+      } catch (noticeError) {
+        console.error("[validacao-motoristas] aviso ao motorista falhou", noticeError);
+      }
     }
 
     const { usersById, vehiclesByUserId } = await loadValidacaoContext(db);

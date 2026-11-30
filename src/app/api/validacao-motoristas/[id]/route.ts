@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { notifyDriversOfValidationDecision } from "@/lib/driver-authorized-notice";
 import { getFirestore } from "@/lib/firebase-admin";
 import { refToDocId } from "@/lib/firestore-ref";
 import type { UserDoc } from "@/lib/drivers";
@@ -80,6 +81,23 @@ export async function PATCH(request: Request, context: RouteContext) {
 
     if (statusCode === 1 && driverId) {
       await activateDriversForApproved(db, [driverId]);
+    }
+
+    const previousStatus = normalizeStatusCode(data.status);
+    if (
+      driverId &&
+      previousStatus !== statusCode &&
+      (statusCode === 1 || statusCode === 2)
+    ) {
+      try {
+        await notifyDriversOfValidationDecision(
+          db,
+          [driverId],
+          statusCode === 1 ? "approved" : "rejected",
+        );
+      } catch (noticeError) {
+        console.error("[validacao-motoristas] aviso ao motorista falhou", noticeError);
+      }
     }
 
     const { usersById, vehiclesByUserId } = await loadValidacaoContext(db);

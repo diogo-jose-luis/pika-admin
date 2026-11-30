@@ -96,20 +96,41 @@ export type ValidacaoMotoristaDetail = {
 
 const FIREBASE_STORAGE_BUCKET = "pika-a83e1.appspot.com";
 
+const IMAGE_OBJECT_KEYS = [
+  "url",
+  "downloadURL",
+  "downloadUrl",
+  "uri",
+  "src",
+  "path",
+  "fullPath",
+  "imagePath",
+  "image_path",
+  "photo_url",
+  "fotografia",
+  "foto",
+] as const;
+
 function readImageRaw(value: unknown, depth = 0): string | null {
-  if (depth > 3) return null;
+  if (depth > 4) return null;
   if (typeof value === "string") {
     const trimmed = value.trim();
     return trimmed || null;
   }
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = readImageRaw(item, depth + 1);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (!value || typeof value !== "object") return null;
   const obj = value as Record<string, unknown>;
-  return (
-    readImageRaw(obj.url, depth + 1) ??
-    readImageRaw(obj.downloadURL, depth + 1) ??
-    readImageRaw(obj.path, depth + 1) ??
-    readImageRaw(obj.photo_url, depth + 1)
-  );
+  for (const key of IMAGE_OBJECT_KEYS) {
+    const found = readImageRaw(obj[key], depth + 1);
+    if (found) return found;
+  }
+  return null;
 }
 
 /** Valor em bruto (URL ou path) para gravar em campos de imagem do Firestore. */
@@ -117,20 +138,50 @@ export function firestoreImageStorageValue(value: unknown): string | null {
   return readImageRaw(value);
 }
 
+function storageUrl(bucket: string, objectPath: string): string {
+  return `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodeURIComponent(objectPath)}?alt=media`;
+}
+
 export function resolveFirestoreImageUrl(value: unknown): string | null {
   const trimmed = readImageRaw(value);
   if (!trimmed) return null;
-  if (/^https?:\/\//i.test(trimmed)) return trimmed;
-  const encodedPath = encodeURIComponent(trimmed);
-  return `https://firebasestorage.googleapis.com/v0/b/${FIREBASE_STORAGE_BUCKET}/o/${encodedPath}?alt=media`;
+  if (/^(https?:|data:image\/)/i.test(trimmed)) return trimmed;
+
+  const gs = /^gs:\/\/([^/]+)\/(.+)$/i.exec(trimmed);
+  if (gs) return storageUrl(gs[1], gs[2]);
+
+  const path = trimmed.replace(/^\/+/, "");
+  return storageUrl(FIREBASE_STORAGE_BUCKET, path);
+}
+
+const PHOTO_FIELD_KEYS = [
+  "photo_url",
+  "fotografia",
+  "foto",
+  "selfie",
+  "imagem",
+  "avatar",
+] as const;
+
+function firstImage(
+  record: object | null | undefined,
+  keys: readonly string[],
+): string | null {
+  if (!record) return null;
+  const obj = record as Record<string, unknown>;
+  for (const key of keys) {
+    const url = resolveFirestoreImageUrl(obj[key]);
+    if (url) return url;
+  }
+  return null;
 }
 
 const DOCUMENT_TABS: ValidationDocumentTab[] = [
-  { id: "cnh", label: "CNH", icon: "license" },
-  { id: "seguro", label: "SEGURO", icon: "insurance" },
-  { id: "clrv", label: "CLRV(Veículo)", icon: "vehicle" },
-  { id: "criminal", label: "Antecedentes Criminais", icon: "criminal" },
-  { id: "selfie", label: "Selfie + CNH", icon: "selfie" },
+  { id: "selfie", label: "Fotografia", icon: "selfie" },
+  { id: "cnh", label: "Bilhete de identidade", icon: "license" },
+  { id: "clrv", label: "Carta de condução", icon: "vehicle" },
+  { id: "seguro", label: "Seguro", icon: "insurance" },
+  { id: "criminal", label: "Livrete", icon: "criminal" },
 ];
 
 export function mapStatusToLabel(status: unknown): string {
@@ -222,18 +273,18 @@ function documentMeta(
 ): { title: string; subtitle: string; fileRef: string; imageUrl: string | null } {
   const code = row.requestCode.replace("VM-", "");
   const titles: Record<ValidationDocumentId, string> = {
-    cnh: "Carteira Nacional de Habilitação",
+    cnh: "Bilhete de identidade",
     seguro: "Seguro",
-    clrv: "Certificado de Registro e Licenciamento de Veículo (Veículo)",
-    criminal: "Antecedentes Criminais",
-    selfie: "Selfie + CNH",
+    clrv: "Carta de condução",
+    criminal: "Livrete do veículo",
+    selfie: "Fotografia do motorista",
   };
   const suffix: Record<ValidationDocumentId, string> = {
-    cnh: "CNH_FRONTAL",
+    cnh: "BILHETE",
     seguro: "SEGURO",
-    clrv: "CRLV",
-    criminal: "CRIMINAL",
-    selfie: "SELFIE",
+    clrv: "CARTA",
+    criminal: "LIVRETE",
+    selfie: "FOTO",
   };
   return {
     title: titles[kind],
@@ -356,12 +407,20 @@ export function buildValidacaoDetail(
   const plate = matricula || "—";
   const vehicleMakeModel = [marca, modelo].filter(Boolean).join(" ") || "—";
 
+  const userRecord = user as (UserDoc & Record<string, unknown>) | undefined;
+  const vehicleRecord = vehicle as (VeiculoProvisorioDoc & Record<string, unknown>) | undefined;
+  const photoUrl =
+    firstImage(userRecord, PHOTO_FIELD_KEYS) ??
+    firstImage(vehicleRecord, PHOTO_FIELD_KEYS);
+
   const documentImages: Record<ValidationDocumentId, string | null> = {
-    cnh: resolveFirestoreImageUrl(user?.bilhete),
-    seguro: null,
-    clrv: resolveFirestoreImageUrl(user?.carta_conducao),
-    criminal: null,
-    selfie: resolveFirestoreImageUrl(user?.photo_url),
+    cnh: firstImage(userRecord, ["bilhete", "bi", "documento_identidade"]),
+    seguro: firstImage(userRecord, ["seguro"]) ?? firstImage(vehicleRecord, ["seguro"]),
+    clrv: firstImage(userRecord, ["carta_conducao", "carta"]),
+    criminal:
+      firstImage(userRecord, ["livrete", "licenca_veiculo"]) ??
+      firstImage(vehicleRecord, ["livrete", "licenca_veiculo", "documento"]),
+    selfie: photoUrl,
   };
 
   const documents = Object.fromEntries(
@@ -378,7 +437,7 @@ export function buildValidacaoDetail(
     driverDisplayName,
     documentTabs: DOCUMENT_TABS,
     documents,
-    photoUrl: resolveFirestoreImageUrl(user?.photo_url),
+    photoUrl,
     bi: user?.bilhete_numero?.trim() || "—",
     phone: user?.phone_number?.trim() || "—",
     email: user?.email?.trim() || "—",

@@ -183,6 +183,11 @@ export function AlterarDadosDetailsModal({
             current={detail.current?.bilheteNumero}
           />
           <Field
+            label="Matrícula"
+            requested={detail.matricula}
+            current={detail.current?.matricula}
+          />
+          <Field
             label="Nome da empresa"
             requested={detail.nomeEmpresa}
             current={detail.current?.nomeEmpresa}
@@ -270,6 +275,9 @@ export function AlterarDadosDetailsModal({
           <span className="inline-flex items-center gap-1.5">
             <FontAwesomeIcon icon={faBuilding} className="h-3 w-3" />
             {detail.nomeEmpresa}
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            Matrícula: {detail.matricula}
           </span>
         </div>
 

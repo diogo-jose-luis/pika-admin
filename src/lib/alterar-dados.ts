@@ -44,6 +44,7 @@ export type AlterarDadosDoc = {
   bilhete?: string;
   livrete?: string;
   bilhete_numero?: string;
+  matricula?: string;
   fotografia?: unknown;
   mostrar_transito_mapa?: boolean;
   mostrar_minha_localizacao?: boolean;
@@ -63,6 +64,7 @@ export type AlterarDadosRow = {
   iban: string;
   nomeEmpresa: string;
   bilheteNumero: string;
+  matricula: string;
   statusCode: number;
   status: string;
   createdAtLabel: string;
@@ -84,6 +86,7 @@ export type AlterarDadosDetail = AlterarDadosRow & {
     nomeEmpresa: string;
     sobre: string;
     bilheteNumero: string;
+    matricula: string;
     photoUrl: string | null;
   } | null;
 };
@@ -101,6 +104,7 @@ export type UserProfileSnippet = {
   nome_empresa?: string;
   sobre?: string;
   bilhete_numero?: string;
+  matricula?: string;
   photo_url?: unknown;
   uid?: string;
 };
@@ -169,6 +173,7 @@ export function userUpdateFromAlterarDados(
   setIfString(payload, doc.bilhete, "bilhete");
   setIfString(payload, doc.livrete, "livrete");
   setIfString(payload, doc.bilhete_numero, "bilhete_numero");
+  setIfString(payload, doc.matricula, "matricula");
   const fotografia = firestoreImageStorageValue(doc.fotografia);
   if (fotografia) payload.photo_url = fotografia;
   setIfBool(payload, doc.mostrar_transito_mapa, "mostrar_transito_mapa");
@@ -195,6 +200,7 @@ export function mapAlterarDadosRow(
     nomeEmpresa: readString(data.nome_empresa) || user?.data.nome_empresa?.trim() || "—",
     bilheteNumero:
       readString(data.bilhete_numero) || user?.data.bilhete_numero?.trim() || "—",
+    matricula: readString(data.matricula) || "—",
     statusCode: normalizeEstado(data.estado),
     status: mapEstadoToLabel(data.estado),
     createdAtLabel: formatRideDate(data.created_time) || "—",
@@ -258,6 +264,7 @@ export function mapAlterarDadosDetail(
           nomeEmpresa: user.data.nome_empresa?.trim() || "—",
           sobre: user.data.sobre?.trim() || "—",
           bilheteNumero: user.data.bilhete_numero?.trim() || "—",
+          matricula: user.data.matricula?.trim() || "—",
           photoUrl: resolveFirestoreImageUrl(user.data.photo_url),
         }
       : null,
@@ -294,6 +301,7 @@ export function alterarDadosMatchesSearch(
     row.uid,
     row.nomeEmpresa,
     row.bilheteNumero,
+    row.matricula,
     row.id,
   ]
     .join(" ")

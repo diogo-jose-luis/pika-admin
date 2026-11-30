@@ -111,6 +111,7 @@ export function DriversView() {
   const [bulkOnline, setBulkOnline] = useState("true");
   const [bulkSaving, setBulkSaving] = useState(false);
   const [pushOpen, setPushOpen] = useState(false);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
 
   const loadDrivers = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -263,7 +264,13 @@ export function DriversView() {
           authorized,
         }),
       });
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json()) as {
+        error?: string;
+        notified?: number;
+        emailed?: number;
+        emailMissing?: number;
+        emailFailed?: number;
+      };
       if (!res.ok) {
         throw new Error(
           data.error ??
@@ -271,6 +278,31 @@ export function DriversView() {
               ? "Não foi possível autorizar os motoristas."
               : "Não foi possível desautorizar os motoristas."),
         );
+      }
+      if (authorized) {
+        const notified = data.notified ?? 0;
+        const missing = data.emailMissing ?? 0;
+        const failed = data.emailFailed ?? 0;
+        const noun = `${notified} motorista${notified === 1 ? "" : "s"}`;
+        if (notified === 0) {
+          setActionNotice(
+            "Estes motoristas já estavam autorizados. Não foi enviado um novo aviso.",
+          );
+        } else if (failed > 0) {
+          setActionNotice(
+            `${noun} autorizado${notified === 1 ? "" : "s"}. A notificação foi enviada, mas ${failed} e-mail${failed === 1 ? "" : "s"} de confirmação não ${failed === 1 ? "pôde" : "puderam"} ser enviado${failed === 1 ? "" : "s"}.`,
+          );
+        } else if (missing > 0) {
+          setActionNotice(
+            `${noun} autorizado${notified === 1 ? "" : "s"}. A notificação foi enviada. ${missing} sem endereço de e-mail, por isso não receberam a confirmação por e-mail.`,
+          );
+        } else {
+          setActionNotice(
+            `${noun} autorizado${notified === 1 ? "" : "s"}. Cada um recebe a notificação no telemóvel e um e-mail a confirmar que a conta foi autorizada.`,
+          );
+        }
+      } else {
+        setActionNotice(null);
       }
       await loadDrivers(true);
     } catch (err) {
@@ -483,6 +515,12 @@ export function DriversView() {
       {loadError ? (
         <p className="rounded-2xl border border-red-200 bg-red-50 p-8 text-center text-sm text-red-700 shadow-sm">
           {loadError}
+        </p>
+      ) : null}
+
+      {actionNotice ? (
+        <p className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 shadow-sm">
+          {actionNotice}
         </p>
       ) : null}
 

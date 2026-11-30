@@ -26,6 +26,54 @@ type DriverValidationReviewViewProps = {
   onStatusUpdated?: () => void;
 };
 
+function alternateStorageUrl(src: string): string | null {
+  if (src.includes("pika-a83e1.appspot.com")) {
+    return src.replace("pika-a83e1.appspot.com", "pika-a83e1.firebasestorage.app");
+  }
+  if (src.includes("pika-a83e1.firebasestorage.app")) {
+    return src.replace("pika-a83e1.firebasestorage.app", "pika-a83e1.appspot.com");
+  }
+  return null;
+}
+
+function StoredImage({
+  src,
+  alt,
+  className,
+  onUnavailable,
+}: {
+  src: string;
+  alt: string;
+  className?: string;
+  onUnavailable?: () => void;
+}) {
+  const [current, setCurrent] = useState(src);
+  const [triedAlt, setTriedAlt] = useState(false);
+
+  useEffect(() => {
+    setCurrent(src);
+    setTriedAlt(false);
+  }, [src]);
+
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={current}
+      alt={alt}
+      className={className}
+      onError={() => {
+        const next = !triedAlt ? alternateStorageUrl(current) : null;
+        if (next && next !== current) {
+          setTriedAlt(true);
+          setCurrent(next);
+          return;
+        }
+        onUnavailable?.();
+      }}
+    />
+  );
+}
+
 function tabIconClass(active: boolean) {
   return cn("h-4 w-4 shrink-0", active ? "text-white" : "text-pika-muted");
 }
@@ -35,11 +83,14 @@ export function DriverValidationReviewView({
   onStatusUpdated,
 }: DriverValidationReviewViewProps) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<ValidationDocumentId>("cnh");
+  const [activeTab, setActiveTab] = useState<ValidationDocumentId>("selfie");
   const [zoom, setZoom] = useState(100);
+  const [photoFailed, setPhotoFailed] = useState(false);
+  const [docFailed, setDocFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [vehicleSaving, setVehicleSaving] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [vehicleForm, setVehicleForm] = useState({
     marca: detail.marca,
     modelo: detail.modelo,
@@ -55,6 +106,10 @@ export function DriverValidationReviewView({
       ano: detail.ano,
     });
   }, [detail.marca, detail.modelo, detail.matricula, detail.ano]);
+
+  useEffect(() => {
+    setPhotoFailed(false);
+  }, [detail.photoUrl]);
 
   const saveVehicle = async () => {
     setVehicleSaving(true);
@@ -82,6 +137,7 @@ export function DriverValidationReviewView({
   const updateStatus = async (status: number) => {
     setSaving(true);
     setActionError(null);
+    setActionNotice(null);
     try {
       const res = await fetch(`/api/validacao-motoristas/${detail.id}`, {
         method: "PATCH",
@@ -93,6 +149,13 @@ export function DriverValidationReviewView({
         throw new Error(data.error ?? "Não foi possível atualizar o estado.");
       }
       onStatusUpdated?.();
+      if (status === 1 || status === 2) {
+        setActionNotice(
+          status === 1
+            ? "Validação aprovada. O motorista recebe a notificação e o e-mail a confirmar que a conta foi autorizada."
+            : "Validação reprovada. O motorista recebe a notificação e o e-mail a informar que a conta não foi autorizada.",
+        );
+      }
       if (status === 1) {
         router.push("/validacao-motoristas");
         router.refresh();
@@ -109,6 +172,10 @@ export function DriverValidationReviewView({
   const doc = detail.documents[activeTab];
   const activeTabMeta = detail.documentTabs.find((t) => t.id === activeTab);
 
+  useEffect(() => {
+    setDocFailed(false);
+  }, [activeTab, doc.imageUrl]);
+
   return (
     <div className="space-y-5 md:space-y-6">
       <Link
@@ -123,12 +190,12 @@ export function DriverValidationReviewView({
         <aside className="rounded-2xl border border-pika-border bg-pika-card p-5 shadow-sm md:p-6">
           <div className="flex flex-col items-center border-b border-pika-border pb-6">
             <div className="relative">
-              {detail.photoUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
+              {detail.photoUrl && !photoFailed ? (
+                <StoredImage
                   src={detail.photoUrl}
                   alt={`Fotografia de ${detail.driverDisplayName}`}
                   className="h-28 w-28 rounded-full border-2 border-white object-cover shadow-sm"
+                  onUnavailable={() => setPhotoFailed(true)}
                 />
               ) : (
                 <div className="flex h-28 w-28 items-center justify-center rounded-full bg-amber-300 text-3xl font-bold text-amber-950">
@@ -268,12 +335,12 @@ export function DriverValidationReviewView({
               className="flex min-h-[320px] flex-1 flex-col items-center justify-center rounded-xl border border-pika-border/60 bg-slate-200/60 p-4 text-center transition-transform md:p-8"
               style={{ transform: `scale(${zoom / 100})`, transformOrigin: "center center" }}
             >
-              {doc.imageUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
+              {doc.imageUrl && !docFailed ? (
+                <StoredImage
                   src={doc.imageUrl}
                   alt={doc.title}
                   className="max-h-[min(60vh,520px)] w-auto max-w-full rounded-lg object-contain shadow-md"
+                  onUnavailable={() => setDocFailed(true)}
                 />
               ) : (
                 <>
@@ -308,6 +375,9 @@ export function DriverValidationReviewView({
               </p>
               {actionError ? (
                 <p className="text-xs text-red-600">{actionError}</p>
+              ) : null}
+              {actionNotice ? (
+                <p className="text-xs text-emerald-700">{actionNotice}</p>
               ) : null}
             </div>
             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
