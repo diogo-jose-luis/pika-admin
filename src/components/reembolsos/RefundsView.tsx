@@ -76,6 +76,8 @@ function refundExportValue(row: RefundRow, key: string, t: TranslateFn): string 
       return row.criadoEmLabel || dash;
     case "driver":
       return row.motoristaNome || dash;
+    case "iban":
+      return row.driver?.iban || dash;
     case "amount":
       return row.montanteLabel || dash;
     case "rideTotal":
@@ -235,6 +237,7 @@ export function RefundsView() {
     () => [
       { key: "date", label: t("refunds.date") },
       { key: "driver", label: t("refunds.driver") },
+      { key: "iban", label: t("refunds.iban") },
       { key: "amount", label: t("refunds.amount") },
       { key: "rideTotal", label: t("refunds.rideTotal") },
       { key: "method", label: t("refunds.method") },
@@ -537,7 +540,7 @@ export function RefundsView() {
 
         {viewMode === "table" ? (
           <div className="overflow-x-auto scroll-pika rounded-xl border border-pika-border">
-            <table className="min-w-[1280px] w-full border-collapse text-left text-sm">
+            <table className="min-w-[1440px] w-full border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-pika-border bg-pika-page/90 text-xs font-semibold uppercase tracking-wide text-pika-muted">
                   <th className="w-10 px-3 py-3">
@@ -552,6 +555,7 @@ export function RefundsView() {
                   </th>
                   <th className="whitespace-nowrap px-4 py-3">{t("refunds.date")}</th>
                   <th className="whitespace-nowrap px-4 py-3">{t("refunds.driver")}</th>
+                  <th className="whitespace-nowrap px-4 py-3">{t("refunds.iban")}</th>
                   <th className="whitespace-nowrap px-4 py-3">{t("refunds.amount")}</th>
                   <th className="whitespace-nowrap px-4 py-3">{t("refunds.rideTotal")}</th>
                   <th className="whitespace-nowrap px-4 py-3">{t("refunds.method")}</th>
@@ -568,7 +572,7 @@ export function RefundsView() {
                 {loading
                   ? Array.from({ length: 6 }, (_, i) => (
                       <tr key={`sk-${i}`} className="border-b border-pika-border">
-                        {Array.from({ length: 11 }, (_, j) => (
+                        {Array.from({ length: 12 }, (_, j) => (
                           <td key={j} className="px-4 py-3">
                             <div className="h-4 w-full max-w-[8rem] animate-pulse rounded bg-pika-page" />
                           </td>
@@ -605,6 +609,9 @@ export function RefundsView() {
                               {row.motoristaNome}
                             </span>
                           </div>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 font-mono text-[13px] text-pika-ink">
+                          {row.driver?.iban || "—"}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 font-semibold text-pika-ink">
                           {row.montanteLabel}
@@ -994,6 +1001,10 @@ function RefundCard({
       </div>
 
       <div className="mt-3 space-y-1 border-t border-pika-border pt-3 text-sm">
+        <p className="text-pika-ink">
+          <span className="text-pika-muted">{t("refunds.iban")}: </span>
+          <span className="font-mono text-[13px]">{row.driver?.iban || "—"}</span>
+        </p>
         <p className="text-pika-ink">
           <span className="text-pika-muted">{t("refunds.reference")}: </span>
           <span className="font-mono text-[13px]">{row.referencia}</span>

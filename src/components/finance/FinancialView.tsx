@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Bar,
@@ -22,11 +22,14 @@ import {
   faDollarSign,
   faPercent,
 } from "@fortawesome/free-solid-svg-icons";
-import { useAdminDate } from "@/components/providers/AdminDateProvider";
+import { labelForIso } from "@/components/providers/AdminDateProvider";
 import { useLocale } from "@/components/providers/LocaleProvider";
 import { TransactionList } from "@/components/finance/TransactionList";
 import { RefreshDataButton } from "@/components/ui/RefreshDataButton";
-import type { FinanceData } from "@/lib/finance";
+import {
+  defaultTransactionDateRange,
+  type FinanceData,
+} from "@/lib/finance";
 import { formatKz } from "@/lib/format-kz";
 import { translateFinanceCategory, translateMonth } from "@/lib/i18n";
 
@@ -71,11 +74,17 @@ function formatKzCompact(amount: number, dateLocale: string) {
 
 export function FinancialView() {
   const { t, dateLocale } = useLocale();
-  const { selectedIso, dateLabel } = useAdminDate();
+  const [period, setPeriod] = useState(defaultTransactionDateRange);
   const [data, setData] = useState<FinanceData>(EMPTY_FINANCE);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+
+  const rangeLabel = useMemo(() => {
+    const fromLabel = labelForIso(period.from, t, dateLocale);
+    const toLabel = labelForIso(period.to, t, dateLocale);
+    return period.from === period.to ? fromLabel : `${fromLabel} – ${toLabel}`;
+  }, [period.from, period.to, t, dateLocale]);
 
   const loadFinance = useCallback(
     async (isRefresh = false) => {
@@ -84,7 +93,11 @@ export function FinancialView() {
       setLoadError(null);
 
       try {
-        const res = await fetch(`/api/financeiro?date=${selectedIso}`, {
+        const params = new URLSearchParams({
+          from: period.from,
+          to: period.to,
+        });
+        const res = await fetch(`/api/financeiro?${params}`, {
           cache: "no-store",
         });
         const json = (await res.json()) as FinanceData & { error?: string };
@@ -112,7 +125,7 @@ export function FinancialView() {
         else setLoading(false);
       }
     },
-    [selectedIso, t],
+    [period.from, period.to, t],
   );
 
   useEffect(() => {
@@ -123,7 +136,39 @@ export function FinancialView() {
 
   return (
     <div className="space-y-5 md:space-y-6">
-      <div className="flex justify-end">
+      <div className="flex flex-col gap-3 rounded-2xl border border-pika-border bg-pika-card p-4 shadow-sm sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex flex-wrap items-end gap-2 sm:gap-3">
+          <label className="flex flex-col gap-1">
+            <span className="text-xs font-semibold uppercase tracking-wide text-pika-muted">
+              {t("common.from")}
+            </span>
+            <input
+              type="date"
+              value={period.from}
+              max={period.to || undefined}
+              onChange={(e) =>
+                setPeriod((prev) => ({ ...prev, from: e.target.value }))
+              }
+              className="rounded-xl border border-pika-border bg-pika-card px-3 py-2.5 text-sm font-medium text-pika-ink outline-none ring-pika-primary/25 focus:border-pika-primary focus:ring-2"
+              aria-label={t("common.dateFrom")}
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-xs font-semibold uppercase tracking-wide text-pika-muted">
+              {t("common.to")}
+            </span>
+            <input
+              type="date"
+              value={period.to}
+              min={period.from || undefined}
+              onChange={(e) =>
+                setPeriod((prev) => ({ ...prev, to: e.target.value }))
+              }
+              className="rounded-xl border border-pika-border bg-pika-card px-3 py-2.5 text-sm font-medium text-pika-ink outline-none ring-pika-primary/25 focus:border-pika-primary focus:ring-2"
+              aria-label={t("common.dateTo")}
+            />
+          </label>
+        </div>
         <RefreshDataButton
           loading={refreshing}
           onClick={() => void loadFinance(true)}
@@ -140,11 +185,15 @@ export function FinancialView() {
         <div className="rounded-2xl border border-pika-border bg-pika-card p-5 shadow-sm">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-sm font-medium text-pika-muted">{t("finance.dailyRevenue")}</p>
+              <p className="text-sm font-medium text-pika-muted">
+                {period.from === period.to
+                  ? t("finance.dailyRevenue")
+                  : t("finance.periodRevenue")}
+              </p>
               <p className="mt-2 text-2xl font-bold tracking-tight text-pika-ink md:text-3xl">
                 {stat(formatKz(data.dailyRevenue))}
               </p>
-              <p className="mt-2 text-xs text-pika-muted">{dateLabel}</p>
+              <p className="mt-2 text-xs text-pika-muted">{rangeLabel}</p>
             </div>
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white shadow-sm">
               <FontAwesomeIcon icon={faDollarSign} className="h-6 w-6" />
@@ -174,7 +223,7 @@ export function FinancialView() {
               <p className="mt-2 text-2xl font-bold tracking-tight text-pika-ink md:text-3xl">
                 {stat(formatKzCompact(data.platformCommission, dateLocale))}
               </p>
-              <p className="mt-2 text-xs text-pika-muted">{dateLabel}</p>
+              <p className="mt-2 text-xs text-pika-muted">{rangeLabel}</p>
             </div>
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white shadow-sm">
               <FontAwesomeIcon icon={faPercent} className="h-6 w-6" />
@@ -189,6 +238,7 @@ export function FinancialView() {
               <p className="mt-2 text-2xl font-bold tracking-tight text-pika-ink md:text-3xl">
                 {stat(formatKzCompact(data.pendingPayments, dateLocale))}
               </p>
+              <p className="mt-2 text-xs text-pika-muted">{t("finance.pendingHint")}</p>
             </div>
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-orange-500 text-white shadow-sm">
               <FontAwesomeIcon icon={faArrowsRotate} className="h-6 w-6" />
@@ -262,7 +312,7 @@ export function FinancialView() {
         <div className="rounded-2xl border border-pika-border bg-pika-card p-5 shadow-sm md:p-6">
           <div className="mb-4">
             <h2 className="text-base font-semibold text-pika-ink">{t("finance.revenueByCategory")}</h2>
-            <p className="text-xs text-pika-muted">{t("finance.distribution", { date: dateLabel })}</p>
+            <p className="text-xs text-pika-muted">{t("finance.distribution", { date: rangeLabel })}</p>
           </div>
           <div className="flex flex-col gap-4">
             <div className="mx-auto h-48 w-full max-w-[220px] sm:h-52">
@@ -332,7 +382,9 @@ export function FinancialView() {
         <div className="flex flex-col gap-2 border-b border-pika-border px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-base font-semibold text-pika-ink">{t("finance.recentTransactions")}</h2>
-            <p className="text-xs text-pika-muted">{t("finance.completedRides")}</p>
+            <p className="text-xs text-pika-muted">
+              {t("finance.completedRides")} · {rangeLabel}
+            </p>
           </div>
           <Link
             href="/financeiro/transacoes"

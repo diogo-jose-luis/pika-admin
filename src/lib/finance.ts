@@ -1,7 +1,7 @@
 import { formatKz } from "@/lib/format-kz";
-import { parseDashboardDate, isSameCalendarDay } from "@/lib/dashboard";
+import { parseDashboardDate } from "@/lib/dashboard";
 import type { CorridaFakeDoc } from "@/lib/ride-history";
-import { formatRideDate } from "@/lib/ride-history";
+import { formatRideDate, parsePaymentPaid } from "@/lib/ride-history";
 import { toDate } from "@/lib/users-shared";
 
 export type FinanceCategorySlice = {
@@ -141,6 +141,21 @@ export function parseTransactionDateIso(value: string | null): string | null {
   return trimmed;
 }
 
+/** Intervalo do financeiro: `from`/`to`, ou o dia de `date` quando o intervalo não vem. */
+export function resolveFinanceDateRange(
+  fromRaw: string | null,
+  toRaw: string | null,
+  dateRaw: string | null,
+): { from: string; to: string } {
+  const from = parseTransactionDateIso(fromRaw);
+  const to = parseTransactionDateIso(toRaw);
+  if (from && to) return { from, to };
+  if (from) return { from, to: from };
+  if (to) return { from: to, to };
+  const iso = isoFromDate(parseDashboardDate(dateRaw));
+  return { from: iso, to: iso };
+}
+
 function rideToTransactions(
   rideId: string,
   data: CorridaFakeDoc & Record<string, unknown>,
@@ -218,18 +233,23 @@ export function buildFinanceTransactions(
 
 export function buildFinanceData(
   rides: Array<{ id: string; data: CorridaFakeDoc & Record<string, unknown> }>,
-  referenceDate: Date,
+  fromIso: string,
+  toIso: string,
 ): FinanceData {
-  const dayEnd = new Date(referenceDate);
-  dayEnd.setHours(23, 59, 59, 999);
+  const fromStart = startOfDayFromIso(fromIso);
+  const toEnd = endOfDayFromIso(toIso);
 
-  const weekStart = new Date(referenceDate);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const dayEnd = new Date(today);
+  dayEnd.setHours(23, 59, 59, 999);
+  const weekStart = new Date(today);
   weekStart.setDate(weekStart.getDate() - 6);
-  weekStart.setHours(0, 0, 0, 0);
 
   let dailyRevenue = 0;
   let weeklyRevenue = 0;
   let dailyCommission = 0;
+  let pendingPayments = 0;
 
   const categoryTotals = new Map<string, number>([
     ["Corridas Regulares", 0],
@@ -241,7 +261,7 @@ export function buildFinanceData(
   const monthlyMap = new Map<string, number>();
   const monthlyCommissionMap = new Map<string, number>();
   for (let i = 5; i >= 0; i--) {
-    const d = new Date(referenceDate.getFullYear(), referenceDate.getMonth() - i, 1);
+    const d = new Date(today.getFullYear(), today.getMonth() - i, 1);
     const key = `${d.getFullYear()}-${d.getMonth()}`;
     monthlyMap.set(key, 0);
     monthlyCommissionMap.set(key, 0);
@@ -258,12 +278,20 @@ export function buildFinanceData(
 
     const preco = precoNumber(data.preco);
     const comissao = comissaoNumber(data.comissao);
-    const category = categorizeRide(data);
-    categoryTotals.set(category, (categoryTotals.get(category) ?? 0) + preco);
+    const ms = rideDate.getTime();
+    const inPeriod =
+      fromStart != null && toEnd != null && ms >= fromStart && ms <= toEnd;
 
-    if (isSameCalendarDay(rideDate, referenceDate)) {
+    if (parsePaymentPaid(data.pagamento_status) !== true) {
+      pendingPayments += preco;
+    }
+
+    if (inPeriod) {
+      const category = categorizeRide(data);
+      categoryTotals.set(category, (categoryTotals.get(category) ?? 0) + preco);
       dailyRevenue += preco;
       dailyCommission += comissao;
+      transactions.push(...rideToTransactions(ride.id, data, rideDate));
     }
 
     if (rideDate >= weekStart && rideDate <= dayEnd) {
@@ -278,8 +306,6 @@ export function buildFinanceData(
         (monthlyCommissionMap.get(monthKey) ?? 0) + comissao,
       );
     }
-
-    transactions.push(...rideToTransactions(ride.id, data, rideDate));
   }
 
   const categoryTotalSum = [...categoryTotals.values()].reduce((a, b) => a + b, 0);
@@ -301,7 +327,7 @@ export function buildFinanceData(
 
   const monthlyRevenue: FinanceMonthlyBar[] = [];
   for (let i = 5; i >= 0; i--) {
-    const d = new Date(referenceDate.getFullYear(), referenceDate.getMonth() - i, 1);
+    const d = new Date(today.getFullYear(), today.getMonth() - i, 1);
     const key = `${d.getFullYear()}-${d.getMonth()}`;
     const receita = monthlyMap.get(key) ?? 0;
     const comissaoMes = monthlyCommissionMap.get(key) ?? 0;
@@ -312,13 +338,13 @@ export function buildFinanceData(
     });
   }
 
-  transactions.sort((a, b) => b.dateKey.localeCompare(a.dateKey));
+  transactions.sort((a, b) => b.sortTime - a.sortTime);
 
   return {
     dailyRevenue,
     weeklyRevenue,
     platformCommission: dailyCommission,
-    pendingPayments: 0,
+    pendingPayments,
     monthlyRevenue,
     categoryData,
     recentTransactions: transactions.slice(0, 8),

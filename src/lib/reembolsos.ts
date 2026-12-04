@@ -269,6 +269,7 @@ export function refundMatchesFilters(
     row.ride?.destination ?? "",
     row.driver?.email ?? "",
     row.driver?.phone ?? "",
+    row.driver?.iban ?? "",
   ]
     .join(" ")
     .toLowerCase();
