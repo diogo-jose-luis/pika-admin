@@ -53,7 +53,7 @@ export async function PATCH(request: Request, context: RouteContext) {
       modelo: body.modelo?.trim() || "",
       matricula: body.matricula?.trim() || "",
       ...(Number.isFinite(anoNum) && anoNum >= 1900 && anoNum <= 2100
-        ? { ano: anoNum }
+        ? { ano: anoNum, anoFabrico: anoNum }
         : {}),
     };
 

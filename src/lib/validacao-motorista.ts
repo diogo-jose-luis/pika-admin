@@ -59,12 +59,37 @@ export type ValidationDocumentId =
   | "seguro"
   | "clrv"
   | "criminal"
-  | "selfie";
+  | "selfie"
+  | "viatura";
 
 export type ValidationDocumentTab = {
   id: ValidationDocumentId;
   label: string;
-  icon: "license" | "insurance" | "vehicle" | "criminal" | "selfie";
+  icon: "license" | "insurance" | "vehicle" | "criminal" | "selfie" | "car";
+};
+
+/** Uma imagem de um documento (ex.: frente ou verso), com o campo Firestore de origem. */
+export type ValidationDocumentSide = {
+  label: string;
+  /** Campo(s) Firestore lidos, para quem valida saber de onde vem. */
+  field: string;
+  imageUrl: string | null;
+};
+
+export type ValidationDocument = {
+  title: string;
+  subtitle: string;
+  fileRef: string;
+  /** Primeira imagem disponível (compatibilidade). */
+  imageUrl: string | null;
+  sides: ValidationDocumentSide[];
+};
+
+/** Linha da checklist de ficheiros enviados no registo. */
+export type ValidationFileCheck = {
+  label: string;
+  field: string;
+  present: boolean;
 };
 
 export type ValidacaoMotoristaDetail = {
@@ -82,16 +107,22 @@ export type ValidacaoMotoristaDetail = {
   modelo: string;
   matricula: string;
   ano: string;
+  corTexto: string;
+  corHex: string | null;
+  categoriaTipo: string;
+  categoriaDescricao: string;
+  isDriver: boolean | null;
+  uid: string;
+  contaCriadaLabel: string;
+  estadoConta: string;
   /** @deprecated Use marca + modelo */
   plate: string;
   /** @deprecated Use marca + modelo */
   vehicleMakeModel: string;
   photoUrl: string | null;
   documentTabs: ValidationDocumentTab[];
-  documents: Record<
-    ValidationDocumentId,
-    { title: string; subtitle: string; fileRef: string; imageUrl: string | null }
-  >;
+  documents: Record<ValidationDocumentId, ValidationDocument>;
+  fileChecks: ValidationFileCheck[];
 };
 
 const FIREBASE_STORAGE_BUCKET = "pika-a83e1.appspot.com";
@@ -182,6 +213,7 @@ const DOCUMENT_TABS: ValidationDocumentTab[] = [
   { id: "clrv", label: "Carta de condução", icon: "vehicle" },
   { id: "seguro", label: "Seguro", icon: "insurance" },
   { id: "criminal", label: "Livrete", icon: "criminal" },
+  { id: "viatura", label: "Viatura", icon: "car" },
 ];
 
 export function mapStatusToLabel(status: unknown): string {
@@ -269,8 +301,8 @@ function vehicleCategoryLabel(vehicle?: VeiculoProvisorioDoc): string {
 function documentMeta(
   row: ValidacaoMotoristaRow,
   kind: ValidationDocumentId,
-  imageUrl: string | null,
-): { title: string; subtitle: string; fileRef: string; imageUrl: string | null } {
+  sides: ValidationDocumentSide[],
+): ValidationDocument {
   const code = row.requestCode.replace("VM-", "");
   const titles: Record<ValidationDocumentId, string> = {
     cnh: "Bilhete de identidade",
@@ -278,6 +310,7 @@ function documentMeta(
     clrv: "Carta de condução",
     criminal: "Livrete do veículo",
     selfie: "Fotografia do motorista",
+    viatura: "Fotografias da viatura",
   };
   const suffix: Record<ValidationDocumentId, string> = {
     cnh: "BILHETE",
@@ -285,12 +318,14 @@ function documentMeta(
     clrv: "CARTA",
     criminal: "LIVRETE",
     selfie: "FOTO",
+    viatura: "VIATURA",
   };
   return {
     title: titles[kind],
     subtitle: `Documento de ${row.driverName}`,
     fileRef: `DOC-${row.requestCode}-${suffix[kind]}`,
-    imageUrl,
+    imageUrl: sides.find((s) => s.imageUrl)?.imageUrl ?? null,
+    sides,
   };
 }
 
@@ -400,35 +435,96 @@ export function buildValidacaoDetail(
   const marca = vehicle?.marca?.trim() || "";
   const modelo = vehicle?.modelo?.trim() || "";
   const matricula = vehicle?.matricula?.trim() || "";
+  const vehicleRecord = vehicle as (VeiculoProvisorioDoc & Record<string, unknown>) | undefined;
+  const userRecord = user as (UserDoc & Record<string, unknown>) | undefined;
+  const anoRaw = vehicle?.anoFabrico ?? vehicle?.ano;
   const ano =
-    vehicle?.ano != null && Number.isFinite(Number(vehicle.ano))
-      ? String(vehicle.ano)
-      : "";
+    anoRaw != null && String(anoRaw).trim() !== "" ? String(anoRaw).trim() : "";
   const plate = matricula || "—";
   const vehicleMakeModel = [marca, modelo].filter(Boolean).join(" ") || "—";
 
-  const userRecord = user as (UserDoc & Record<string, unknown>) | undefined;
-  const vehicleRecord = vehicle as (VeiculoProvisorioDoc & Record<string, unknown>) | undefined;
   const photoUrl =
     firstImage(userRecord, PHOTO_FIELD_KEYS) ??
     firstImage(vehicleRecord, PHOTO_FIELD_KEYS);
 
-  const documentImages: Record<ValidationDocumentId, string | null> = {
-    cnh: firstImage(userRecord, ["bilhete", "bi", "documento_identidade"]),
-    seguro: firstImage(userRecord, ["seguro"]) ?? firstImage(vehicleRecord, ["seguro"]),
-    clrv: firstImage(userRecord, ["carta_conducao", "carta"]),
-    criminal:
-      firstImage(userRecord, ["livrete", "licenca_veiculo"]) ??
-      firstImage(vehicleRecord, ["livrete", "licenca_veiculo", "documento"]),
-    selfie: photoUrl,
+  const side = (
+    label: string,
+    record: object | undefined,
+    keys: readonly string[],
+  ): ValidationDocumentSide => ({
+    label,
+    field: keys[0] ?? "",
+    imageUrl: firstImage(record, keys),
+  });
+
+  // Frente: campo *_frente, com fallback para o campo legado sem lado (bilhete, carta_conducao, livrete).
+  const documentSides: Record<ValidationDocumentId, ValidationDocumentSide[]> = {
+    selfie: [{ label: "Fotografia", field: "photo_url", imageUrl: photoUrl }],
+    cnh: [
+      side("Frente", userRecord, ["bilhete_frente", "bilhete", "bi", "documento_identidade"]),
+      side("Verso", userRecord, ["bilhete_verso"]),
+    ],
+    clrv: [
+      side("Frente", userRecord, ["carta_conducao_frente", "carta_conducao", "carta"]),
+      side("Verso", userRecord, ["carta_conducao_verso", "carta_verso"]),
+    ],
+    seguro: [
+      {
+        label: "Documento",
+        field: "seguro",
+        imageUrl: firstImage(userRecord, ["seguro"]) ?? firstImage(vehicleRecord, ["seguro"]),
+      },
+    ],
+    criminal: [
+      {
+        label: "Frente",
+        field: "livrete_frente",
+        imageUrl:
+          firstImage(userRecord, ["livrete_frente", "livrete", "licenca_veiculo"]) ??
+          firstImage(vehicleRecord, ["livrete", "licenca_veiculo", "documento"]),
+      },
+      side("Verso", userRecord, ["livrete_verso"]),
+    ],
+    viatura: [
+      side("Imagem da viatura", vehicleRecord, ["imageURL", "imageUrl"]),
+      side("Exterior", vehicleRecord, ["fotoViatura"]),
+      side("Interior", vehicleRecord, ["fotoViaturaInterior"]),
+    ],
   };
 
   const documents = Object.fromEntries(
     DOCUMENT_TABS.map((tab) => [
       tab.id,
-      documentMeta(row, tab.id, documentImages[tab.id]),
+      documentMeta(row, tab.id, documentSides[tab.id]),
     ]),
   ) as ValidacaoMotoristaDetail["documents"];
+
+  const fileChecks: ValidationFileCheck[] = [
+    { label: "Fotografia", side: documentSides.selfie[0] },
+    { label: "B.I — frente", side: documentSides.cnh[0] },
+    { label: "B.I — verso", side: documentSides.cnh[1] },
+    { label: "Carta — frente", side: documentSides.clrv[0] },
+    { label: "Carta — verso", side: documentSides.clrv[1] },
+    { label: "Livrete — frente", side: documentSides.criminal[0] },
+    { label: "Livrete — verso", side: documentSides.criminal[1] },
+    { label: "Viatura — imagem", side: documentSides.viatura[0] },
+    { label: "Viatura — exterior", side: documentSides.viatura[1] },
+    { label: "Viatura — interior", side: documentSides.viatura[2] },
+  ].map(({ label, side: s }) => ({
+    label,
+    field: s!.field,
+    present: Boolean(s!.imageUrl),
+  }));
+
+  const categoriaTipo =
+    vehicle?.categoria_tipo != null && String(vehicle.categoria_tipo).trim() !== ""
+      ? String(vehicle.categoria_tipo).trim()
+      : "";
+  const corHex =
+    typeof vehicle?.cor === "string" && /^#?[0-9a-f]{3,8}$/i.test(vehicle.cor.trim())
+      ? (vehicle.cor.trim().startsWith("#") ? vehicle.cor.trim() : `#${vehicle.cor.trim()}`)
+      : null;
+  const contaCriada = toDate(user?.created_time);
 
   return {
     id: row.id,
@@ -437,6 +533,7 @@ export function buildValidacaoDetail(
     driverDisplayName,
     documentTabs: DOCUMENT_TABS,
     documents,
+    fileChecks,
     photoUrl,
     bi: user?.bilhete_numero?.trim() || "—",
     phone: user?.phone_number?.trim() || "—",
@@ -448,6 +545,14 @@ export function buildValidacaoDetail(
     modelo,
     matricula,
     ano,
+    corTexto: vehicle?.cor_texto?.trim() || (corHex ? "" : vehicle?.cor?.trim() || ""),
+    corHex,
+    categoriaTipo,
+    categoriaDescricao: vehicle?.categoria_descricao?.trim() || "",
+    isDriver: typeof user?.isDriver === "boolean" ? user.isDriver : null,
+    uid: user?.uid?.trim() || row.driverId || "—",
+    contaCriadaLabel: contaCriada ? contaCriada.toLocaleString("pt-PT") : "—",
+    estadoConta: user?.estado === 1 ? "Ativa" : user?.estado != null ? "Inativa" : "—",
     plate,
     vehicleMakeModel,
   };

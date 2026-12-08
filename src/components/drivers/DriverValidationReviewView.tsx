@@ -6,7 +6,10 @@ import { useEffect, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faArrowRotateLeft,
+  faCar,
   faCheck,
+  faCircleCheck,
+  faCircleXmark,
   faFileLines,
   faMagnifyingGlassMinus,
   faMagnifyingGlassPlus,
@@ -18,6 +21,7 @@ import {
 import type {
   ValidacaoMotoristaDetail,
   ValidationDocumentId,
+  ValidationDocumentSide,
 } from "@/lib/validacao-motorista";
 import { cn } from "@/lib/cn";
 
@@ -74,6 +78,50 @@ function StoredImage({
   );
 }
 
+function DocumentSideCard({
+  side,
+  title,
+}: {
+  side: ValidationDocumentSide;
+  title: string;
+}) {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [side.imageUrl]);
+
+  const available = Boolean(side.imageUrl) && !failed;
+
+  return (
+    <figure className="flex min-w-0 flex-col rounded-xl border border-pika-border/60 bg-slate-200/60 p-3">
+      <figcaption className="mb-2 flex items-center justify-between gap-2 text-left">
+        <span className="text-sm font-semibold text-pika-ink">{side.label}</span>
+        <span className="truncate font-mono text-[11px] text-pika-muted">{side.field}</span>
+      </figcaption>
+      <div className="flex min-h-[240px] flex-1 items-center justify-center overflow-hidden rounded-lg">
+        {available ? (
+          <a href={side.imageUrl!} target="_blank" rel="noreferrer" title="Abrir em tamanho original">
+            <StoredImage
+              src={side.imageUrl!}
+              alt={`${title} — ${side.label}`}
+              className="max-h-[min(55vh,480px)] w-auto max-w-full rounded-lg object-contain shadow-md transition-transform"
+              onUnavailable={() => setFailed(true)}
+            />
+          </a>
+        ) : (
+          <div className="flex flex-col items-center text-center">
+            <FontAwesomeIcon icon={faFileLines} className="h-12 w-12 text-pika-muted/50" />
+            <p className="mt-3 text-sm text-pika-muted">
+              {side.imageUrl ? "Não foi possível carregar a imagem." : "Ficheiro não enviado."}
+            </p>
+          </div>
+        )}
+      </div>
+    </figure>
+  );
+}
+
 function tabIconClass(active: boolean) {
   return cn("h-4 w-4 shrink-0", active ? "text-white" : "text-pika-muted");
 }
@@ -85,8 +133,8 @@ export function DriverValidationReviewView({
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<ValidationDocumentId>("selfie");
   const [zoom, setZoom] = useState(100);
+  const [rotation, setRotation] = useState(0);
   const [photoFailed, setPhotoFailed] = useState(false);
-  const [docFailed, setDocFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [vehicleSaving, setVehicleSaving] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -173,8 +221,8 @@ export function DriverValidationReviewView({
   const activeTabMeta = detail.documentTabs.find((t) => t.id === activeTab);
 
   useEffect(() => {
-    setDocFailed(false);
-  }, [activeTab, doc.imageUrl]);
+    setRotation(0);
+  }, [activeTab]);
 
   return (
     <div className="space-y-5 md:space-y-6">
@@ -228,9 +276,48 @@ export function DriverValidationReviewView({
               <Field label="Telefone" value={detail.phone} />
               <Field label="E-mail" value={detail.email} />
               <Field label="IBAN" value={detail.iban} />
-              <Field label="Ano" value={detail.ano || "—"} />
               <Field label="Cidade" value={detail.city} />
             </dl>
+          </section>
+
+          <section className="mt-6">
+            <h3 className="text-sm font-bold text-pika-primary">Conta e pedido</h3>
+            <dl className="mt-3 space-y-3">
+              <Field label="UID" value={detail.uid} mono />
+              <Field
+                label="Perfil de motorista (isDriver)"
+                value={
+                  detail.isDriver == null ? "—" : detail.isDriver ? "Sim" : "Não"
+                }
+              />
+              <Field label="Estado da conta" value={detail.estadoConta} />
+              <Field label="Conta criada" value={detail.contaCriadaLabel} />
+              <Field label="Pedido de validação" value={detail.row.requestAtLabel} />
+              <Field label="Estado da validação" value={detail.row.status} />
+            </dl>
+          </section>
+
+          <section className="mt-6">
+            <h3 className="text-sm font-bold text-pika-primary">Ficheiros enviados</h3>
+            <ul className="mt-3 divide-y divide-pika-border rounded-lg border border-pika-border bg-pika-page/80">
+              {detail.fileChecks.map((f) => (
+                <li
+                  key={f.label}
+                  className="flex items-center justify-between gap-2 px-3 py-2 text-sm"
+                  title={f.field}
+                >
+                  <span className="text-pika-ink">{f.label}</span>
+                  <FontAwesomeIcon
+                    icon={f.present ? faCircleCheck : faCircleXmark}
+                    className={cn(
+                      "h-4 w-4 shrink-0",
+                      f.present ? "text-emerald-600" : "text-red-500",
+                    )}
+                    aria-label={f.present ? "Enviado" : "Em falta"}
+                  />
+                </li>
+              ))}
+            </ul>
           </section>
 
           <section className="mt-6">
@@ -252,11 +339,36 @@ export function DriverValidationReviewView({
                 onChange={(matricula) => setVehicleForm((f) => ({ ...f, matricula }))}
               />
               <VehicleInput
-                label="Ano"
+                label="Ano de fabrico"
                 value={vehicleForm.ano}
                 inputMode="numeric"
                 onChange={(ano) => setVehicleForm((f) => ({ ...f, ano }))}
               />
+              <dl className="space-y-3">
+                <div>
+                  <dt className="text-xs font-medium text-pika-muted">Cor</dt>
+                  <dd className="mt-1 flex items-center gap-2 rounded-lg border border-pika-border bg-pika-page/80 px-3 py-2.5 text-sm text-pika-ink">
+                    {detail.corHex ? (
+                      <span
+                        className="h-4 w-4 shrink-0 rounded-full border border-pika-border"
+                        style={{ backgroundColor: detail.corHex }}
+                        aria-hidden
+                      />
+                    ) : null}
+                    <span>{detail.corTexto || detail.corHex || "—"}</span>
+                  </dd>
+                </div>
+                <Field label="Categoria (tipo)" value={detail.categoriaTipo || "—"} />
+                <Field
+                  label="Categoria (descrição)"
+                  value={detail.categoriaDescricao || "—"}
+                />
+              </dl>
+              {!detail.vehicleDocId ? (
+                <p className="text-xs text-orange-600">
+                  Sem registo em veiculo_provisorio para este motorista.
+                </p>
+              ) : null}
               <button
                 type="button"
                 disabled={vehicleSaving || saving}
@@ -288,6 +400,8 @@ export function DriverValidationReviewView({
                 >
                   {tab.icon === "selfie" ? (
                     <FontAwesomeIcon icon={faUser} className={tabIconClass(active)} />
+                  ) : tab.icon === "car" ? (
+                    <FontAwesomeIcon icon={faCar} className={tabIconClass(active)} />
                   ) : (
                     <FontAwesomeIcon
                       icon={faFileLines}
@@ -295,6 +409,17 @@ export function DriverValidationReviewView({
                     />
                   )}
                   <span className="whitespace-nowrap">{tab.label}</span>
+                  {detail.documents[tab.id].sides.length > 1 ? (
+                    <span
+                      className={cn(
+                        "rounded-full px-1.5 text-[10px] font-bold",
+                        active ? "bg-white/20 text-white" : "bg-pika-border text-pika-muted",
+                      )}
+                    >
+                      {detail.documents[tab.id].sides.filter((x) => x.imageUrl).length}/
+                      {detail.documents[tab.id].sides.length}
+                    </span>
+                  ) : null}
                 </button>
               );
             })}
@@ -323,6 +448,7 @@ export function DriverValidationReviewView({
             <span className="mx-1 hidden h-6 w-px bg-pika-border sm:block" aria-hidden />
             <button
               type="button"
+              onClick={() => setRotation((r) => (r + 90) % 360)}
               className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-pika-border bg-pika-card text-pika-muted transition hover:text-pika-ink"
               aria-label="Rodar documento"
             >
@@ -331,37 +457,33 @@ export function DriverValidationReviewView({
           </div>
 
           <div className="flex flex-1 flex-col overflow-auto bg-slate-100/80 p-4 md:p-6">
-            <div
-              className="flex min-h-[320px] flex-1 flex-col items-center justify-center rounded-xl border border-pika-border/60 bg-slate-200/60 p-4 text-center transition-transform md:p-8"
-              style={{ transform: `scale(${zoom / 100})`, transformOrigin: "center center" }}
-            >
-              {doc.imageUrl && !docFailed ? (
-                <StoredImage
-                  src={doc.imageUrl}
-                  alt={doc.title}
-                  className="max-h-[min(60vh,520px)] w-auto max-w-full rounded-lg object-contain shadow-md"
-                  onUnavailable={() => setDocFailed(true)}
-                />
-              ) : (
-                <>
-                  <FontAwesomeIcon
-                    icon={faFileLines}
-                    className="h-16 w-16 text-pika-muted/50"
-                  />
-                  <p className="mt-4 max-w-md text-base font-semibold text-pika-ink">
-                    {doc.title}
-                  </p>
-                  <p className="mt-1 text-sm text-pika-muted">{doc.subtitle}</p>
-                  <p className="mt-2 font-mono text-xs text-pika-muted">{doc.fileRef}</p>
-                  <p className="mt-3 text-sm text-pika-muted">
-                    Imagem do documento não disponível.
-                  </p>
-                </>
-              )}
-              {activeTabMeta ? (
-                <p className="sr-only">Aba ativa: {activeTabMeta.label}</p>
-              ) : null}
+            <div className="mb-3 text-left">
+              <p className="text-base font-semibold text-pika-ink">{doc.title}</p>
+              <p className="text-xs text-pika-muted">
+                {doc.subtitle} · <span className="font-mono">{doc.fileRef}</span>
+              </p>
             </div>
+            <div
+              className={cn(
+                "grid flex-1 gap-4 transition-transform",
+                doc.sides.length >= 3
+                  ? "grid-cols-1 lg:grid-cols-3"
+                  : doc.sides.length === 2
+                    ? "grid-cols-1 lg:grid-cols-2"
+                    : "grid-cols-1",
+              )}
+              style={{
+                transform: `scale(${zoom / 100}) rotate(${rotation}deg)`,
+                transformOrigin: "center center",
+              }}
+            >
+              {doc.sides.map((side) => (
+                <DocumentSideCard key={side.label} side={side} title={doc.title} />
+              ))}
+            </div>
+            {activeTabMeta ? (
+              <p className="sr-only">Aba ativa: {activeTabMeta.label}</p>
+            ) : null}
           </div>
 
           <footer className="flex flex-col gap-4 border-t border-pika-border bg-pika-page/40 px-4 py-4 lg:flex-row lg:items-center lg:justify-between lg:px-6">
@@ -424,11 +546,24 @@ export function DriverValidationReviewView({
   );
 }
 
-function Field({ label, value }: { label: string; value: string }) {
+function Field({
+  label,
+  value,
+  mono,
+}: {
+  label: string;
+  value: string;
+  mono?: boolean;
+}) {
   return (
     <div>
       <dt className="text-xs font-medium text-pika-muted">{label}</dt>
-      <dd className="mt-1 rounded-lg border border-pika-border bg-pika-page/80 px-3 py-2.5 text-sm text-pika-ink">
+      <dd
+        className={cn(
+          "mt-1 break-all rounded-lg border border-pika-border bg-pika-page/80 px-3 py-2.5 text-sm text-pika-ink",
+          mono && "font-mono text-xs",
+        )}
+      >
         {value}
       </dd>
     </div>

@@ -71,6 +71,13 @@ export type UserDoc = {
   bilhete_numero?: string;
   bilhete?: string;
   carta_conducao?: string;
+  livrete?: string;
+  bilhete_frente?: string;
+  bilhete_verso?: string;
+  carta_conducao_frente?: string;
+  carta_conducao_verso?: string;
+  livrete_frente?: string;
+  livrete_verso?: string;
   photo_url?: unknown;
   isDriver?: boolean;
   validacao?: number | boolean | string;
@@ -87,8 +94,15 @@ export type VeiculoProvisorioDoc = {
   modelo?: string;
   matricula?: string;
   ano?: number;
+  /** Ano de fabrico gravado pela app no registo da viatura. */
+  anoFabrico?: number | string;
   cor?: string;
   cor_texto?: string;
+  categoria_tipo?: number | string;
+  categoria_descricao?: string;
+  imageURL?: string;
+  fotoViatura?: string;
+  fotoViaturaInterior?: string;
   motorista?: unknown;
 };
 
