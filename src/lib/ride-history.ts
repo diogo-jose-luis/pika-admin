@@ -244,6 +244,13 @@ const PAYMENT_METHOD_KEYS: Record<number, string> = {
   4: "rides.payBai",
 };
 
+const PAYMENT_METHOD_LABELS_PT: Record<number, string> = {
+  1: "Dinheiro",
+  2: "Multicaixa Express",
+  3: "Carteira Pika",
+  4: "BAI Paga",
+};
+
 const PAYMENT_METHOD_SEARCH: Record<number, string> = {
   1: "dinheiro cash",
   2: "multicaixa express",
@@ -251,9 +258,33 @@ const PAYMENT_METHOD_SEARCH: Record<number, string> = {
   4: "bai paga",
 };
 
+/** Multicaixa Express e BAI Paga: o valor entra na conta PIKA. */
+const PLATFORM_COLLECTED_PAYMENT_METHOD_IDS = new Set([2, 4]);
+
 export function ridePaymentMethodKey(id: number | null): string | null {
   if (id == null) return null;
   return PAYMENT_METHOD_KEYS[id] ?? null;
+}
+
+/** Nome em português quando não há tradução no cliente. */
+export function ridePaymentMethodFallbackName(
+  id: number | null,
+  storedName = "",
+): string {
+  if (id != null && PAYMENT_METHOD_LABELS_PT[id]) {
+    return PAYMENT_METHOD_LABELS_PT[id];
+  }
+  const name = storedName.trim();
+  return name || "—";
+}
+
+export function ridePaymentMethodSearchText(id: number | null): string {
+  if (id == null) return "";
+  return PAYMENT_METHOD_SEARCH[id] ?? "";
+}
+
+export function isPlatformCollectedPaymentMethod(id: number | null): boolean {
+  return id != null && PLATFORM_COLLECTED_PAYMENT_METHOD_IDS.has(id);
 }
 
 function parsePaymentMethodId(value: unknown): number | null {

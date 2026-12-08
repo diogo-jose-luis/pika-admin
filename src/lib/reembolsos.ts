@@ -9,8 +9,11 @@ import { formatKz } from "@/lib/format-kz";
 import { refToDocId } from "@/lib/firestore-ref";
 import {
   formatRideDate,
+  isPlatformCollectedPaymentMethod,
   mapCorridaFakeToRideRow,
   parseRideDateToMs,
+  ridePaymentMethodFallbackName,
+  ridePaymentMethodSearchText,
   type CorridaFakeDoc,
   type RideRow,
 } from "@/lib/ride-history";
@@ -99,6 +102,23 @@ export function isRideEarningsEntry(data: MotoristaSaldoMovimentoDoc): boolean {
   );
 }
 
+/**
+ * O `metodo` do movimento segue a mesma escala da corrida
+ * (1 dinheiro, 2 Multicaixa Express, 3 carteira Pika, 4 BAI Paga).
+ * Se o movimento não tiver método, usa o da corrida.
+ * Só 2 e 4 entram nos reembolsos: nesses casos o valor fica na conta PIKA.
+ */
+export function resolveRefundPaymentMethodId(
+  data: MotoristaSaldoMovimentoDoc,
+  ride: RideRow | null,
+): number | null {
+  return asFiniteNumber(data.metodo) ?? ride?.paymentMethodId ?? null;
+}
+
+export function isRefundPaymentMethod(id: number | null): boolean {
+  return isPlatformCollectedPaymentMethod(id);
+}
+
 export function mapMovementToRefundRow(
   id: string,
   data: MotoristaSaldoMovimentoDoc,
@@ -107,7 +127,7 @@ export function mapMovementToRefundRow(
 ): RefundRow {
   const montante = asFiniteNumber(data.montante) ?? 0;
   const totalDaCorrida = asFiniteNumber(data.totalDaCorrida) ?? 0;
-  const metodo = asFiniteNumber(data.metodo);
+  const metodo = resolveRefundPaymentMethodId(data, ride);
   const motoristaId = refToDocId(data.motorista_id) ?? "";
   const corridaId = refToDocId(data.corrida_fake);
   const criadoEmMs = parseRideDateToMs(data.criado_em);
@@ -118,7 +138,10 @@ export function mapMovementToRefundRow(
     montante,
     montanteLabel: formatKz(montante),
     metodo,
-    metodoLabel: metodo == null ? "—" : String(metodo),
+    metodoLabel: ridePaymentMethodFallbackName(
+      metodo,
+      ride?.paymentMethodName ?? "",
+    ),
     referencia: readText(data.referencia) || "—",
     criadoEmLabel: formatRideDate(data.criado_em) || "—",
     criadoEmMs,
@@ -259,6 +282,7 @@ export function refundMatchesFilters(
     row.totalDaCorridaLabel,
     String(row.totalDaCorrida),
     row.metodoLabel,
+    ridePaymentMethodSearchText(row.metodo),
     row.referencia,
     row.referenciaPagamento,
     row.descricao,

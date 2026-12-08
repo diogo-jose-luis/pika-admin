@@ -23,6 +23,10 @@ import {
 } from "@/components/export/RecordExportControls";
 import { RefundDriverOffCanvas } from "@/components/reembolsos/RefundDriverOffCanvas";
 import { RefundRideOffCanvas } from "@/components/reembolsos/RefundRideOffCanvas";
+import {
+  PaymentMethodBadge,
+  ridePaymentMethodLabel,
+} from "@/components/rides/RidePaymentMeta";
 import { RefreshDataButton } from "@/components/ui/RefreshDataButton";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { useLocale } from "@/components/providers/LocaleProvider";
@@ -69,6 +73,14 @@ type DetailTarget =
   | { kind: "driver"; row: RefundRow }
   | null;
 
+function refundMethodLabel(
+  metodo: number | null,
+  t: TranslateFn,
+  paymentMethodName = "",
+): string {
+  return ridePaymentMethodLabel({ paymentMethodId: metodo, paymentMethodName }, t);
+}
+
 function refundExportValue(row: RefundRow, key: string, t: TranslateFn): string {
   const dash = "—";
   switch (key) {
@@ -83,9 +95,7 @@ function refundExportValue(row: RefundRow, key: string, t: TranslateFn): string 
     case "rideTotal":
       return row.totalDaCorridaLabel || dash;
     case "method":
-      return row.metodo == null
-        ? dash
-        : t("refunds.methodValue", { value: row.metodo });
+      return refundMethodLabel(row.metodo, t, row.ride?.paymentMethodName);
     case "reference":
       return row.referencia || dash;
     case "paymentRef":
@@ -454,7 +464,7 @@ export function RefundsView() {
               <option value="">{t("refunds.allMethods")}</option>
               {methods.map((method) => (
                 <option key={method} value={String(method)}>
-                  {t("refunds.methodValue", { value: method })}
+                  {refundMethodLabel(method, t)}
                 </option>
               ))}
             </select>
@@ -620,9 +630,12 @@ export function RefundsView() {
                           {row.totalDaCorridaLabel}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 text-pika-ink">
-                          {row.metodo == null
-                            ? "—"
-                            : t("refunds.methodValue", { value: row.metodo })}
+                          <PaymentMethodBadge
+                            row={{
+                              paymentMethodId: row.metodo,
+                              paymentMethodName: row.ride?.paymentMethodName ?? "",
+                            }}
+                          />
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 font-mono text-[13px] text-pika-ink">
                           {row.referencia}
@@ -987,9 +1000,12 @@ function RefundCard({
         <div>
           <p className="text-xs text-pika-muted">{t("refunds.method")}</p>
           <p className="mt-0.5 text-pika-ink">
-            {row.metodo == null
-              ? "—"
-              : t("refunds.methodValue", { value: row.metodo })}
+            <PaymentMethodBadge
+              row={{
+                paymentMethodId: row.metodo,
+                paymentMethodName: row.ride?.paymentMethodName ?? "",
+              }}
+            />
           </p>
         </div>
         <div>

@@ -10,6 +10,7 @@ import type {
 import {
   computeRefundsSummary,
   emptyDriverStats,
+  isRefundPaymentMethod,
   isRideEarningsEntry,
   mapMovementToRefundRow,
   mapRideDoc,
@@ -130,6 +131,7 @@ export async function GET() {
             : null,
         );
       })
+      .filter((row) => isRefundPaymentMethod(row.metodo))
       .sort((a, b) => (b.criadoEmMs ?? 0) - (a.criadoEmMs ?? 0));
 
     return NextResponse.json({
