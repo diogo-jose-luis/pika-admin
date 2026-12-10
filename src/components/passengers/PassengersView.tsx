@@ -25,6 +25,8 @@ import {
   faTriangleExclamation,
   faUserPlus,
   faUsers,
+  faUserShield,
+  faUserSlash,
   faUserTag,
 } from "@fortawesome/free-solid-svg-icons";
 import {
@@ -67,6 +69,21 @@ function StatusPill({ status }: { status: PassengerStatus }) {
       )}
     >
       {status}
+    </span>
+  );
+}
+
+function AuthorizedPill({ authorized }: { authorized: boolean }) {
+  return (
+    <span
+      className={cn(
+        "rounded-full px-2.5 py-1 text-xs font-semibold",
+        authorized
+          ? "bg-violet-50 text-violet-700 ring-1 ring-violet-100"
+          : "bg-amber-50 text-amber-700 ring-1 ring-amber-100",
+      )}
+    >
+      {authorized ? "Autorizado" : "Não autorizado"}
     </span>
   );
 }
@@ -255,6 +272,42 @@ export function PassengersView() {
     }
   };
 
+  const applyBulkAuthorization = async (autorizado: boolean) => {
+    if (selectedIds.size === 0) return;
+    setBulkSaving(true);
+    setLoadError(null);
+    try {
+      const res = await fetch("/api/passageiros/autorizacao", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ids: [...selectedIds],
+          autorizado,
+        }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        throw new Error(
+          data.error ??
+            (autorizado
+              ? "Não foi possível autorizar os passageiros."
+              : "Não foi possível desautorizar os passageiros."),
+        );
+      }
+      await loadPassengers(true);
+    } catch (err) {
+      setLoadError(
+        err instanceof Error
+          ? err.message
+          : autorizado
+            ? "Não foi possível autorizar os passageiros."
+            : "Não foi possível desautorizar os passageiros.",
+      );
+    } finally {
+      setBulkSaving(false);
+    }
+  };
+
   const applyBulkToDriver = async () => {
     if (selectedIds.size === 0) return;
     setBulkSaving(true);
@@ -416,6 +469,24 @@ export function PassengersView() {
                   <FontAwesomeIcon icon={faChevronDown} className="h-3 w-3" />
                 </span>
               </div>
+              <button
+                type="button"
+                onClick={() => void applyBulkAuthorization(true)}
+                disabled={bulkSaving}
+                className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <FontAwesomeIcon icon={faUserShield} className="h-3.5 w-3.5" />
+                {bulkSaving ? "A aplicar…" : "Autorizar"}
+              </button>
+              <button
+                type="button"
+                onClick={() => void applyBulkAuthorization(false)}
+                disabled={bulkSaving}
+                className="inline-flex items-center gap-2 rounded-xl border border-red-200 bg-pika-card px-4 py-2 text-sm font-semibold text-red-600 shadow-sm transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <FontAwesomeIcon icon={faUserSlash} className="h-3.5 w-3.5" />
+                {bulkSaving ? "A aplicar…" : "Desautorizar"}
+              </button>
               <button
                 type="button"
                 onClick={() => void applyBulkToDriver()}
@@ -777,6 +848,7 @@ function PassengerCard({
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <StatusPill status={row.status} />
+        <AuthorizedPill authorized={row.authorized} />
         {row.problemCount > 0 ? (
           <span className="rounded-full bg-orange-50 px-2 py-1 text-xs font-semibold text-orange-700 ring-1 ring-orange-100">
             {row.problemCount} Problemas
@@ -909,6 +981,7 @@ function PassengerTableRow({
       <td className="px-4 py-3">
         <div className="flex flex-wrap items-center gap-1.5">
           <StatusPill status={row.status} />
+          <AuthorizedPill authorized={row.authorized} />
           {row.problemCount > 0 ? (
             <span className="rounded-full bg-orange-50 px-2 py-1 text-xs font-semibold text-orange-700 ring-1 ring-orange-100">
               {row.problemCount} Problemas

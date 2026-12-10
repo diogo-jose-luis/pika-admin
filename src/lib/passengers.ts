@@ -6,6 +6,10 @@ import {
   mapUserEstadoToLabel,
   toDate,
 } from "@/lib/users-shared";
+import {
+  authorizationStatusLabel,
+  isUserAuthorized,
+} from "@/lib/users-validacao";
 import { resolveFirestoreImageUrl } from "@/lib/validacao-motorista";
 
 export type PassengerStatus = "Ativo" | "Inativo";
@@ -26,6 +30,8 @@ export type PassengerRow = {
   rating: string;
   lastRideLabel: string;
   status: PassengerStatus;
+  authorized: boolean;
+  authorizedLabel: "Autorizado" | "Não autorizado";
   problemCount: number;
 };
 
@@ -44,6 +50,7 @@ export type PassengerUserDoc = {
   created_time?: unknown;
   estado?: number;
   isDriver?: boolean;
+  autorizado?: boolean | number | string;
   photo_url?: unknown;
 };
 
@@ -67,6 +74,7 @@ export function mapUserToPassengerRow(
     stats.ratingCount > 0
       ? (stats.ratingSum / stats.ratingCount).toFixed(1)
       : "—";
+  const authorized = isUserAuthorized(data.autorizado);
 
   return {
     userDocId: docId,
@@ -85,6 +93,8 @@ export function mapUserToPassengerRow(
       ? formatRideDate(stats.lastRideAt)
       : "—",
     status: mapUserEstadoToLabel(data.estado),
+    authorized,
+    authorizedLabel: authorizationStatusLabel(authorized),
     problemCount: 0,
   };
 }
@@ -133,6 +143,7 @@ export function passengerMatchesSearch(
     row.rating,
     row.lastRideLabel,
     row.status,
+    row.authorizedLabel,
     String(row.serial),
   ]
     .join(" ")

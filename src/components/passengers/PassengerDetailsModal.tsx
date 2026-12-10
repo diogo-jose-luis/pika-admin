@@ -151,6 +151,16 @@ export function PassengerDetailsModal({
           >
             {passenger.status}
           </span>
+          <span
+            className={cn(
+              "rounded-full px-3 py-1 text-xs font-semibold",
+              passenger.authorized
+                ? "bg-violet-50 text-violet-700 ring-1 ring-violet-100"
+                : "bg-amber-50 text-amber-700 ring-1 ring-amber-100",
+            )}
+          >
+            {passenger.authorizedLabel}
+          </span>
           {passenger.problemCount > 0 ? (
             <span className="rounded-full bg-orange-50 px-3 py-1 text-xs font-semibold text-orange-700 ring-1 ring-orange-100">
               {passenger.problemCount} Problemas

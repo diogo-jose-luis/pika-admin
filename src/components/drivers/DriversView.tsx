@@ -266,6 +266,7 @@ export function DriversView() {
       });
       const data = (await res.json()) as {
         error?: string;
+        changed?: number;
         notified?: number;
         emailed?: number;
         emailMissing?: number;
@@ -279,30 +280,35 @@ export function DriversView() {
               : "Não foi possível desautorizar os motoristas."),
         );
       }
-      if (authorized) {
-        const notified = data.notified ?? 0;
+      {
+        const changed = data.changed ?? data.notified ?? 0;
         const missing = data.emailMissing ?? 0;
         const failed = data.emailFailed ?? 0;
-        const noun = `${notified} motorista${notified === 1 ? "" : "s"}`;
-        if (notified === 0) {
+        const plural = changed === 1 ? "" : "s";
+        const verb = authorized ? `autorizado${plural}` : `desautorizado${plural}`;
+        const noun = `${changed} motorista${plural} ${verb}.`;
+        const what = authorized
+          ? "a confirmar que a conta foi autorizada"
+          : "a informar que a autorização foi removida";
+        if (changed === 0) {
           setActionNotice(
-            "Estes motoristas já estavam autorizados. Não foi enviado um novo aviso.",
+            authorized
+              ? "Estes motoristas já estavam autorizados. Não foi enviado um novo aviso."
+              : "Estes motoristas já estavam desautorizados. Não foi enviado um novo aviso.",
           );
         } else if (failed > 0) {
           setActionNotice(
-            `${noun} autorizado${notified === 1 ? "" : "s"}. A notificação foi enviada, mas ${failed} e-mail${failed === 1 ? "" : "s"} de confirmação não ${failed === 1 ? "pôde" : "puderam"} ser enviado${failed === 1 ? "" : "s"}.`,
+            `${noun} A notificação foi enviada, mas ${failed} e-mail${failed === 1 ? "" : "s"} não ${failed === 1 ? "pôde" : "puderam"} ser enviado${failed === 1 ? "" : "s"}.`,
           );
         } else if (missing > 0) {
           setActionNotice(
-            `${noun} autorizado${notified === 1 ? "" : "s"}. A notificação foi enviada. ${missing} sem endereço de e-mail, por isso não receberam a confirmação por e-mail.`,
+            `${noun} A notificação foi enviada. ${missing} sem endereço de e-mail, por isso não ${missing === 1 ? "recebeu" : "receberam"} o e-mail.`,
           );
         } else {
           setActionNotice(
-            `${noun} autorizado${notified === 1 ? "" : "s"}. Cada um recebe a notificação no telemóvel e um e-mail a confirmar que a conta foi autorizada.`,
+            `${noun} Cada um recebe a notificação no telemóvel e um e-mail ${what}.`,
           );
         }
-      } else {
-        setActionNotice(null);
       }
       await loadDrivers(true);
     } catch (err) {

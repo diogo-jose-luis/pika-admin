@@ -1,13 +1,8 @@
 import type { DocumentData, Firestore } from "firebase-admin/firestore";
+import { renderBrandedEmail, type BrandedEmailContent } from "@/lib/driver-email-template";
 import { sendUserPushNotifications } from "@/lib/push-notifications";
 import { sendOutboundEmail } from "@/lib/send-email";
 import { isUserAuthorized } from "@/lib/users-validacao";
-
-export const DRIVER_AUTHORIZED_TITLE = "Motorista autorizado";
-export const DRIVER_AUTHORIZED_BODY =
-  "A sua conta de motorista foi autorizada. Já pode aceitar corridas.";
-
-const EMAIL_SUBJECT = "A sua conta de motorista foi autorizada";
 
 type DriverNoticeTarget = {
   id: string;
@@ -16,13 +11,97 @@ type DriverNoticeTarget = {
   alreadyAuthorized: boolean;
 };
 
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
+export type DriverNoticeResult = {
+  notified: number;
+  emailed: number;
+  emailMissing: number;
+  emailFailed: number;
+};
+
+/** Link do botão dos e-mails positivos (app do motorista). */
+const DRIVER_APP_URL =
+  process.env.PIKA_DRIVER_APP_URL?.trim() || "https://www.pika.ao";
+
+type NoticeCopy = {
+  push: { title: string; body: string };
+  subject: string;
+  email: Omit<BrandedEmailContent, "name">;
+};
+
+/**
+ * Textos de push + e-mail por acção:
+ * - validation_approved / validation_rejected → /validacao-motoristas (revisão)
+ * - authorized / deauthorized → /motoristas (autorizar / desautorizar)
+ */
+const NOTICES = {
+  validation_approved: {
+    push: {
+      title: "Conta aprovada 🎉",
+      body: "A tua documentação foi validada e a tua conta Pika Driver está activa. Já podes aceitar corridas.",
+    },
+    subject: "A tua conta de motorista foi aprovada!",
+    email: {
+      heading: "A tua conta de motorista foi aprovada!",
+      paragraphs: [
+        "Temos boas notícias. A tua documentação foi validada e a tua conta Pika Driver encontra-se activa.",
+        "Já podes começar a aceitar corridas e gerar rendimentos com o Pika.",
+      ],
+      cta: { label: "Começar a conduzir", url: DRIVER_APP_URL },
+      closing: "Bem-vindo à comunidade Pika!",
+    },
+  },
+  validation_rejected: {
+    push: {
+      title: "Validação não aprovada",
+      body: "Não foi possível aprovar a tua documentação. Consulta o teu e-mail para mais detalhes.",
+    },
+    subject: "A tua validação de motorista não foi aprovada",
+    email: {
+      heading: "A tua validação de motorista não foi aprovada",
+      paragraphs: [
+        "Analisámos a documentação que enviaste e, de momento, não foi possível aprovar a tua conta Pika Driver.",
+        "Isto pode acontecer quando algum documento está ilegível, incompleto, fora da validade ou não corresponde aos dados do registo (por exemplo, a frente ou o verso do B.I., da carta de condução ou do livrete).",
+        "Se achas que se trata de um engano, responde a este e-mail e a nossa equipa terá todo o gosto em ajudar.",
+      ],
+      closing: "Obrigado pelo interesse em conduzir com o Pika.",
+    },
+  },
+  authorized: {
+    push: {
+      title: "Motorista autorizado ✅",
+      body: "A tua conta de motorista foi autorizada. Já podes aceitar corridas.",
+    },
+    subject: "A tua conta de motorista foi autorizada!",
+    email: {
+      heading: "A tua conta de motorista foi autorizada!",
+      paragraphs: [
+        "A tua conta Pika Driver foi autorizada pela nossa equipa e encontra-se activa.",
+        "Já podes ficar online e começar a aceitar corridas.",
+      ],
+      cta: { label: "Começar a conduzir", url: DRIVER_APP_URL },
+      closing: "Boas viagens com o Pika!",
+    },
+  },
+  deauthorized: {
+    push: {
+      title: "Autorização removida",
+      body: "A tua autorização de motorista foi removida. Não poderás aceitar corridas até nova autorização.",
+    },
+    subject: "A tua autorização de motorista foi removida",
+    email: {
+      heading: "A tua autorização de motorista foi removida",
+      paragraphs: [
+        "Informamos que a autorização da tua conta Pika Driver foi removida pela nossa equipa.",
+        "Enquanto a conta não for novamente autorizada, não poderás ficar online nem aceitar corridas.",
+        "Se tiveres dúvidas ou achares que se trata de um engano, responde a este e-mail e entraremos em contacto.",
+      ],
+      closing: "Obrigado pela compreensão.",
+    },
+  },
+} as const satisfies Record<string, NoticeCopy>;
+
+export type DriverNoticeKind = keyof typeof NOTICES;
+export type ValidationDecision = "approved" | "rejected";
 
 function isDeliverableEmail(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
@@ -45,10 +124,11 @@ async function loadDrivers(
   db: Firestore,
   ids: string[],
 ): Promise<DriverNoticeTarget[]> {
+  const uniqueIds = [...new Set(ids.filter(Boolean))];
   const drivers: DriverNoticeTarget[] = [];
 
-  for (let i = 0; i < ids.length; i += 100) {
-    const chunk = ids.slice(i, i + 100);
+  for (let i = 0; i < uniqueIds.length; i += 100) {
+    const chunk = uniqueIds.slice(i, i + 100);
     const snaps = await db.getAll(
       ...chunk.map((id) => db.collection("users").doc(id)),
     );
@@ -61,105 +141,30 @@ async function loadDrivers(
   return drivers;
 }
 
-function messageEmail(
-  name: string,
-  body: string,
-): { text: string; html: string } {
-  const greeting = name ? `Olá ${name},` : "Olá,";
-  const text = [greeting, "", body, "", "Equipa Pika"].join("\n");
-
-  const safeName = escapeHtml(name);
-  const hello = safeName ? `Olá ${safeName},` : "Olá,";
-  const html = `<p>${hello}</p><p>${escapeHtml(body)}</p><p>Equipa Pika</p>`;
-
-  return { text, html };
-}
-
-const VALIDATION_DECISION = {
-  approved: {
-    title: "Conta autorizada",
-    body: "A sua validação de motorista foi aprovada. A conta está autorizada e já pode aceitar corridas.",
-    subject: "A sua conta de motorista foi autorizada",
-  },
-  rejected: {
-    title: "Validação reprovada",
-    body: "A sua validação de motorista foi reprovada. A conta não foi autorizada.",
-    subject: "A sua validação de motorista foi reprovada",
-  },
-} as const;
-
-export type ValidationDecision = keyof typeof VALIDATION_DECISION;
-
-export async function driversPendingAuthorization(
-  db: Firestore,
-  ids: string[],
-): Promise<DriverNoticeTarget[]> {
-  const uniqueIds = [...new Set(ids.filter(Boolean))];
-  const drivers = await loadDrivers(db, uniqueIds);
-  return drivers.filter((driver) => !driver.alreadyAuthorized);
-}
-
-export async function deliverDriverAuthorizedNotices(
+/** Envia push + e-mail (template Pika) a cada motorista. */
+export async function deliverDriverNotice(
   drivers: DriverNoticeTarget[],
-): Promise<{
-  notified: number;
-  emailed: number;
-  emailMissing: number;
-  emailFailed: number;
-}> {
-  const { processed: notified } = await sendUserPushNotifications(
-    drivers.map((driver) => ({
-      userId: driver.id,
-      title: DRIVER_AUTHORIZED_TITLE,
-      body: DRIVER_AUTHORIZED_BODY,
-    })),
-  );
+  kind: DriverNoticeKind,
+): Promise<DriverNoticeResult> {
+  if (drivers.length === 0) {
+    return { notified: 0, emailed: 0, emailMissing: 0, emailFailed: 0 };
+  }
+  const copy: NoticeCopy = NOTICES[kind];
 
-  let emailed = 0;
-  let emailMissing = 0;
-  let emailFailed = 0;
-
-  for (const driver of drivers) {
-    if (!driver.email) {
-      emailMissing += 1;
-      continue;
-    }
-    const { text, html } = messageEmail(driver.name, DRIVER_AUTHORIZED_BODY);
-    const sent = await sendOutboundEmail({
-      to: driver.email,
-      subject: EMAIL_SUBJECT,
-      text,
-      html,
-    });
-    if (sent) emailed += 1;
-    else emailFailed += 1;
+  let notified = 0;
+  try {
+    ({ processed: notified } = await sendUserPushNotifications(
+      drivers.map((driver) => ({
+        userId: driver.id,
+        title: copy.push.title,
+        body: copy.push.body,
+      })),
+    ));
+  } catch (error) {
+    // Uma falha na push não deve impedir o e-mail.
+    console.error(`[driver-notice ${kind}] falha na push`, error);
   }
 
-  return { notified, emailed, emailMissing, emailFailed };
-}
-
-export async function notifyDriversOfValidationDecision(
-  db: Firestore,
-  driverIds: string[],
-  decision: ValidationDecision,
-): Promise<{
-  notified: number;
-  emailed: number;
-  emailMissing: number;
-  emailFailed: number;
-}> {
-  const uniqueIds = [...new Set(driverIds.filter(Boolean))];
-  const drivers = await loadDrivers(db, uniqueIds);
-  const copy = VALIDATION_DECISION[decision];
-
-  const { processed: notified } = await sendUserPushNotifications(
-    drivers.map((driver) => ({
-      userId: driver.id,
-      title: copy.title,
-      body: copy.body,
-    })),
-  );
-
   let emailed = 0;
   let emailMissing = 0;
   let emailFailed = 0;
@@ -169,7 +174,7 @@ export async function notifyDriversOfValidationDecision(
       emailMissing += 1;
       continue;
     }
-    const { text, html } = messageEmail(driver.name, copy.body);
+    const { text, html } = renderBrandedEmail({ ...copy.email, name: driver.name });
     const sent = await sendOutboundEmail({
       to: driver.email,
       subject: copy.subject,
@@ -181,4 +186,46 @@ export async function notifyDriversOfValidationDecision(
   }
 
   return { notified, emailed, emailMissing, emailFailed };
+}
+
+/** Motoristas da lista que ainda não estão autorizados (a avisar ao autorizar). */
+export async function driversPendingAuthorization(
+  db: Firestore,
+  ids: string[],
+): Promise<DriverNoticeTarget[]> {
+  const drivers = await loadDrivers(db, ids);
+  return drivers.filter((driver) => !driver.alreadyAuthorized);
+}
+
+/** Motoristas da lista que estão autorizados (a avisar ao desautorizar). */
+export async function driversCurrentlyAuthorized(
+  db: Firestore,
+  ids: string[],
+): Promise<DriverNoticeTarget[]> {
+  const drivers = await loadDrivers(db, ids);
+  return drivers.filter((driver) => driver.alreadyAuthorized);
+}
+
+export async function deliverDriverAuthorizedNotices(
+  drivers: DriverNoticeTarget[],
+): Promise<DriverNoticeResult> {
+  return deliverDriverNotice(drivers, "authorized");
+}
+
+export async function deliverDriverDeauthorizedNotices(
+  drivers: DriverNoticeTarget[],
+): Promise<DriverNoticeResult> {
+  return deliverDriverNotice(drivers, "deauthorized");
+}
+
+export async function notifyDriversOfValidationDecision(
+  db: Firestore,
+  driverIds: string[],
+  decision: ValidationDecision,
+): Promise<DriverNoticeResult> {
+  const drivers = await loadDrivers(db, driverIds);
+  return deliverDriverNotice(
+    drivers,
+    decision === "approved" ? "validation_approved" : "validation_rejected",
+  );
 }

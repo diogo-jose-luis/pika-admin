@@ -1,20 +1,16 @@
 import { NextResponse } from "next/server";
 import {
   deliverDriverAuthorizedNotices,
+  deliverDriverDeauthorizedNotices,
+  driversCurrentlyAuthorized,
   driversPendingAuthorization,
 } from "@/lib/driver-authorized-notice";
 import { getFirestore } from "@/lib/firebase-admin";
-import { sendUserPushNotifications } from "@/lib/push-notifications";
 import { normalizeUserValidacao } from "@/lib/users-validacao";
 
 export const dynamic = "force-dynamic";
 
 const BATCH_LIMIT = 450;
-
-const DEAUTHORIZE_PUSH = {
-  title: "Autorização removida",
-  body: "A sua autorização de motorista foi removida. Não poderá aceitar corridas até nova autorização.",
-} as const;
 
 function parseAuthorized(body: {
   authorized?: unknown;
@@ -56,9 +52,10 @@ export async function PATCH(request: Request) {
       ? { isDriver: true, validacao: 1 }
       : { validacao: 0 };
 
-    const pending = authorized
+    // Só avisa (push + e-mail) quem realmente muda de estado.
+    const toNotify = authorized
       ? await driversPendingAuthorization(db, ids)
-      : [];
+      : await driversCurrentlyAuthorized(db, ids);
 
     for (let i = 0; i < ids.length; i += BATCH_LIMIT) {
       const chunk = ids.slice(i, i + BATCH_LIMIT);
@@ -69,28 +66,24 @@ export async function PATCH(request: Request) {
       await batch.commit();
     }
 
-    const approvalNotice = authorized
-      ? await deliverDriverAuthorizedNotices(pending)
-      : { notified: 0, emailed: 0, emailMissing: 0, emailFailed: 0 };
-
-    const { processed: notified } = authorized
-      ? { processed: approvalNotice.notified }
-      : await sendUserPushNotifications(
-          ids.map((userId) => ({
-            userId,
-            title: DEAUTHORIZE_PUSH.title,
-            body: DEAUTHORIZE_PUSH.body,
-          })),
-        );
+    let notice = { notified: 0, emailed: 0, emailMissing: 0, emailFailed: 0 };
+    try {
+      notice = authorized
+        ? await deliverDriverAuthorizedNotices(toNotify)
+        : await deliverDriverDeauthorizedNotices(toNotify);
+    } catch (noticeError) {
+      console.error("[motoristas validacao] aviso ao motorista falhou", noticeError);
+    }
 
     return NextResponse.json({
       updated: ids.length,
       authorized,
       validacao: authorized ? 1 : 0,
-      notified,
-      emailed: approvalNotice.emailed,
-      emailMissing: approvalNotice.emailMissing,
-      emailFailed: approvalNotice.emailFailed,
+      changed: toNotify.length,
+      notified: notice.notified,
+      emailed: notice.emailed,
+      emailMissing: notice.emailMissing,
+      emailFailed: notice.emailFailed,
     });
   } catch (error) {
     console.error("[motoristas validacao PATCH]", error);
