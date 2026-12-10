@@ -114,6 +114,10 @@ export function PassengersView() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkEstado, setBulkEstado] = useState("1");
   const [bulkSaving, setBulkSaving] = useState(false);
+  const [actionNotice, setActionNotice] = useState<{
+    tone: "ok" | "warn";
+    text: string;
+  } | null>(null);
   const [pushOpen, setPushOpen] = useState(false);
 
   const loadPassengers = useCallback(async (isRefresh = false) => {
@@ -263,6 +267,7 @@ export function PassengersView() {
     if (selectedIds.size === 0) return;
     setBulkSaving(true);
     setLoadError(null);
+    setActionNotice(null);
     try {
       const res = await fetch("/api/passageiros/estado", {
         method: "PATCH",
@@ -290,6 +295,7 @@ export function PassengersView() {
     if (selectedIds.size === 0) return;
     setBulkSaving(true);
     setLoadError(null);
+    setActionNotice(null);
     try {
       const res = await fetch("/api/passageiros/autorizacao", {
         method: "PATCH",
@@ -299,7 +305,11 @@ export function PassengersView() {
           autorizado,
         }),
       });
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json()) as {
+        error?: string;
+        changed?: number;
+        notified?: number;
+      };
       if (!res.ok) {
         throw new Error(
           data.error ??
@@ -307,6 +317,36 @@ export function PassengersView() {
               ? "Não foi possível autorizar os passageiros."
               : "Não foi possível desautorizar os passageiros."),
         );
+      }
+      const changed = data.changed ?? 0;
+      const notified = data.notified ?? 0;
+      if (changed === 0) {
+        setActionNotice({
+          tone: "ok",
+          text: autorizado
+            ? "Estes passageiros já estavam autorizados. Não foi enviada uma nova notificação."
+            : "Estes passageiros já estavam desautorizados. Não foi enviada uma nova notificação.",
+        });
+      } else {
+        const plural = changed === 1 ? "" : "s";
+        const verb = autorizado ? `autorizado${plural}` : `desautorizado${plural}`;
+        const base = `${changed} passageiro${plural} ${verb}.`;
+        if (notified === 0) {
+          setActionNotice({
+            tone: "warn",
+            text: `${base} Não foi possível enviar a notificação.`,
+          });
+        } else if (notified < changed) {
+          setActionNotice({
+            tone: "warn",
+            text: `${base} A notificação foi enviada a ${notified} de ${changed}.`,
+          });
+        } else {
+          setActionNotice({
+            tone: "ok",
+            text: `${base} A notificação foi enviada para o telemóvel.`,
+          });
+        }
       }
       await loadPassengers(true);
     } catch (err) {
@@ -326,6 +366,7 @@ export function PassengersView() {
     if (selectedIds.size === 0) return;
     setBulkSaving(true);
     setLoadError(null);
+    setActionNotice(null);
     try {
       const res = await fetch("/api/users/perfil", {
         method: "PATCH",
@@ -457,6 +498,19 @@ export function PassengersView() {
           </div>
         </div>
       </div>
+
+      {actionNotice ? (
+        <p
+          className={cn(
+            "rounded-2xl px-4 py-3 text-sm shadow-sm",
+            actionNotice.tone === "ok"
+              ? "border border-emerald-200 bg-emerald-50 text-emerald-800"
+              : "border border-amber-200 bg-amber-50 text-amber-800",
+          )}
+        >
+          {actionNotice.text}
+        </p>
+      ) : null}
 
       <div className="rounded-2xl border border-pika-border bg-pika-card p-4 shadow-sm md:p-6">
         {!loading && filtered.length > 0 ? (

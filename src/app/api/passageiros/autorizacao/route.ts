@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getFirestore } from "@/lib/firebase-admin";
+import { deliverPassengerAuthorizationPushes } from "@/lib/passenger-authorized-notice";
 import type { PassengerUserDoc } from "@/lib/passengers";
+import { isUserAuthorized } from "@/lib/users-validacao";
 
 export const dynamic = "force-dynamic";
 
@@ -59,11 +61,15 @@ export async function PATCH(request: Request) {
     );
 
     const passengerIds: string[] = [];
+    const toNotify: string[] = [];
     for (const snap of snaps) {
       if (!snap.exists) continue;
       const data = snap.data() as PassengerUserDoc;
       if (data.isDriver === true) continue;
       passengerIds.push(snap.id);
+      if (isUserAuthorized(data.autorizado) !== autorizado) {
+        toNotify.push(snap.id);
+      }
     }
 
     if (passengerIds.length === 0) {
@@ -82,9 +88,16 @@ export async function PATCH(request: Request) {
       await batch.commit();
     }
 
+    const notified = await deliverPassengerAuthorizationPushes(
+      toNotify,
+      autorizado,
+    );
+
     return NextResponse.json({
       updated: passengerIds.length,
       autorizado,
+      changed: toNotify.length,
+      notified,
     });
   } catch (error) {
     console.error("[passageiros autorizacao PATCH]", error);
