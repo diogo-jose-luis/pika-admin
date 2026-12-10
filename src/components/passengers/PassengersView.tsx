@@ -220,17 +220,31 @@ export function PassengersView() {
   const pages = pageNumbers(page, pageCount);
   const totalLabel = filtered.length.toLocaleString("pt-AO");
 
-  const pageIds = pageRows.map((r) => r.userDocId);
-  const allPageSelected =
-    pageIds.length > 0 && pageIds.every((id) => selectedIds.has(id));
+  const filteredIds = filtered.map((r) => r.userDocId);
+  const allFilteredSelected =
+    filteredIds.length > 0 && filteredIds.every((id) => selectedIds.has(id));
+  const someFilteredSelected =
+    !allFilteredSelected && filteredIds.some((id) => selectedIds.has(id));
 
-  const toggleSelectAllPage = () => {
+  const selectAllRecords = () => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
-      if (allPageSelected) {
-        for (const id of pageIds) next.delete(id);
+      for (const id of filteredIds) next.add(id);
+      return next;
+    });
+  };
+
+  const clearAllSelection = () => {
+    setSelectedIds(new Set());
+  };
+
+  const toggleSelectAllRecords = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allFilteredSelected) {
+        for (const id of filteredIds) next.delete(id);
       } else {
-        for (const id of pageIds) next.add(id);
+        for (const id of filteredIds) next.add(id);
       }
       return next;
     });
@@ -445,6 +459,27 @@ export function PassengersView() {
       </div>
 
       <div className="rounded-2xl border border-pika-border bg-pika-card p-4 shadow-sm md:p-6">
+        {!loading && filtered.length > 0 ? (
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={selectAllRecords}
+              disabled={bulkSaving || allFilteredSelected}
+              className="inline-flex items-center justify-center rounded-xl border border-pika-border bg-pika-card px-4 py-2 text-sm font-semibold text-pika-ink shadow-sm transition hover:bg-pika-page disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Selecionar todos ({totalLabel})
+            </button>
+            <button
+              type="button"
+              onClick={clearAllSelection}
+              disabled={bulkSaving || selectedIds.size === 0}
+              className="inline-flex items-center justify-center rounded-xl border border-pika-border bg-pika-card px-4 py-2 text-sm font-semibold text-pika-muted shadow-sm transition hover:text-pika-ink disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Desselecionar todos
+            </button>
+          </div>
+        ) : null}
+
         {selectedIds.size > 0 ? (
           <div className="mb-4 flex flex-col gap-3 rounded-xl border border-pika-primary/30 bg-pika-primary/5 p-4 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm font-semibold text-pika-ink">
@@ -524,10 +559,13 @@ export function PassengersView() {
                 <th className="w-10 px-3 py-3">
                   <input
                     type="checkbox"
-                    checked={allPageSelected}
-                    onChange={toggleSelectAllPage}
-                    disabled={loading || pageRows.length === 0}
-                    aria-label="Selecionar todos nesta página"
+                    ref={(el) => {
+                      if (el) el.indeterminate = someFilteredSelected;
+                    }}
+                    checked={allFilteredSelected}
+                    onChange={toggleSelectAllRecords}
+                    disabled={loading || filtered.length === 0}
+                    aria-label="Selecionar todos os passageiros"
                     className="h-4 w-4 rounded border-pika-border text-pika-primary focus:ring-pika-primary"
                   />
                 </th>
