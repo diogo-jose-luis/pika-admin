@@ -43,6 +43,7 @@ async function persistSession(token: string, user: AuthUser) {
   if (IS_STATIC_EXPORT) return;
   const ok = await syncSessionCookie(token, user);
   if (!ok) {
+    clearStoredSession();
     throw new Error("Não foi possível gravar a sessão neste navegador.");
   }
 }
@@ -98,13 +99,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       const synced = await syncSessionCookie(stored.token, stored.user);
       if (cancelled) return;
-      if (!synced) {
-        setLoading(false);
-        return;
+      // No painel o documento já passou no middleware, por isso a sessão
+      // local continua válida mesmo se a renovação do cookie falhar.
+      // No login só publicamos o utilizador depois do cookie existir,
+      // senão o layout navega e o middleware devolve à página de entrada.
+      if (synced || !onLogin) {
+        setToken(stored.token);
+        setUser(stored.user);
       }
-
-      setToken(stored.token);
-      setUser(stored.user);
       setLoading(false);
     })();
 
@@ -140,12 +142,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     void (async () => {
       if (currentToken) {
-        void http.post("/logout").catch(() => undefined);
+        void http.post("/logout", undefined, {
+          headers: { Authorization: `Bearer ${currentToken}` },
+        }).catch(() => undefined);
       }
-      await Promise.race([
-        clearSessionCookie(),
-        new Promise((resolve) => setTimeout(resolve, 1500)),
-      ]);
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 1500);
+      await clearSessionCookie(controller.signal);
+      window.clearTimeout(timer);
       window.location.replace(`/login?${FORCE_LOGOUT_QUERY}=1`);
     })();
   }, [http, token]);
@@ -183,9 +187,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new Error("Dados do utilizador inválidos.");
     }
     clearAuthBounce();
+    // O layout do login redireciona assim que user e token existem.
+    // O cookie tem de estar gravado antes disso: sem ele o middleware
+    // manda de volta para /login e a sessão acabada de criar é apagada.
+    await persistSession(payload.token, authUser);
     setToken(payload.token);
     setUser(authUser);
-    await persistSession(payload.token, authUser);
   };
 
   return (

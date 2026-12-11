@@ -83,15 +83,16 @@ export async function syncSessionCookie(
   }
 }
 
-export async function clearSessionCookie(): Promise<void> {
+export async function clearSessionCookie(signal?: AbortSignal): Promise<void> {
   if (IS_STATIC_EXPORT) return;
   try {
     await fetch("/api/auth/session", {
       method: "DELETE",
       credentials: "same-origin",
       cache: "no-store",
+      signal,
     });
   } catch {
-    /* o pedido /login?sair=1 ainda limpa os cookies no servidor */
+    /* abortado ou rede; o pedido /login?sair=1 ainda limpa os cookies */
   }
 }
