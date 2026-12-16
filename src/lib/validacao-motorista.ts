@@ -2,6 +2,11 @@ import { refToDocId } from "@/lib/firestore-ref";
 import { formatRideDate } from "@/lib/ride-history";
 import { toDate } from "@/lib/users-shared";
 import type { UserDoc, VeiculoProvisorioDoc } from "@/lib/drivers";
+import {
+  DRIVER_DOCUMENT_KEYS,
+  DRIVER_DOCUMENTS,
+  type DriverDocumentKey,
+} from "@/lib/driver-document-request";
 
 export const VALIDATION_STATUS_LABELS: Record<number, string> = {
   0: "Pendente",
@@ -87,6 +92,8 @@ export type ValidationDocument = {
 
 /** Linha da checklist de ficheiros enviados no registo. */
 export type ValidationFileCheck = {
+  /** Chave do catálogo de documentos (pedido por e-mail ao motorista). */
+  key: DriverDocumentKey;
   label: string;
   field: string;
   present: boolean;
@@ -457,6 +464,13 @@ export function buildValidacaoDetail(
     imageUrl: firstImage(record, keys),
   });
 
+  /** Lê primeiro no utilizador e depois na viatura provisória. */
+  const driverSide = (label: string, keys: readonly string[]): ValidationDocumentSide => ({
+    label,
+    field: keys[0] ?? "",
+    imageUrl: firstImage(userRecord, keys) ?? firstImage(vehicleRecord, keys),
+  });
+
   // Frente: campo *_frente, com fallback para o campo legado sem lado (bilhete, carta_conducao, livrete).
   const documentSides: Record<ValidationDocumentId, ValidationDocumentSide[]> = {
     selfie: [{ label: "Fotografia", field: "photo_url", imageUrl: photoUrl }],
@@ -488,7 +502,11 @@ export function buildValidacaoDetail(
     viatura: [
       side("Imagem da viatura", vehicleRecord, ["imageURL", "imageUrl"]),
       side("Exterior", vehicleRecord, ["fotoViatura"]),
-      side("Interior", vehicleRecord, ["fotoViaturaInterior"]),
+      // Campos veiculo_* do registo (no utilizador ou na viatura), com fallback para os legados.
+      driverSide("Interior", ["veiculo_interior", "fotoViaturaInterior"]),
+      driverSide("Frente", ["veiculo_frente"]),
+      driverSide("Traseira", ["veiculo_trazeira", "veiculo_traseira"]),
+      driverSide("Lateral", ["veiculo_lateral"]),
     ],
   };
 
@@ -499,21 +517,26 @@ export function buildValidacaoDetail(
     ]),
   ) as ValidacaoMotoristaDetail["documents"];
 
-  const fileChecks: ValidationFileCheck[] = [
-    { label: "Fotografia", side: documentSides.selfie[0] },
-    { label: "B.I — frente", side: documentSides.cnh[0] },
-    { label: "B.I — verso", side: documentSides.cnh[1] },
-    { label: "Carta — frente", side: documentSides.clrv[0] },
-    { label: "Carta — verso", side: documentSides.clrv[1] },
-    { label: "Livrete — frente", side: documentSides.criminal[0] },
-    { label: "Livrete — verso", side: documentSides.criminal[1] },
-    { label: "Viatura — imagem", side: documentSides.viatura[0] },
-    { label: "Viatura — exterior", side: documentSides.viatura[1] },
-    { label: "Viatura — interior", side: documentSides.viatura[2] },
-  ].map(({ label, side: s }) => ({
-    label,
-    field: s!.field,
-    present: Boolean(s!.imageUrl),
+  const fileSides: Record<DriverDocumentKey, ValidationDocumentSide> = {
+    fotografia: documentSides.selfie[0],
+    bilhete_frente: documentSides.cnh[0],
+    bilhete_verso: documentSides.cnh[1],
+    carta_conducao_frente: documentSides.clrv[0],
+    carta_conducao_verso: documentSides.clrv[1],
+    livrete_frente: documentSides.criminal[0],
+    livrete_verso: documentSides.criminal[1],
+    veiculo_imagem: documentSides.viatura[0],
+    veiculo_exterior: documentSides.viatura[1],
+    veiculo_interior: documentSides.viatura[2],
+    veiculo_frente: documentSides.viatura[3],
+    veiculo_traseira: documentSides.viatura[4],
+    veiculo_lateral: documentSides.viatura[5],
+  };
+  const fileChecks: ValidationFileCheck[] = DRIVER_DOCUMENT_KEYS.map((key) => ({
+    key,
+    label: DRIVER_DOCUMENTS[key].label,
+    field: fileSides[key].field,
+    present: Boolean(fileSides[key].imageUrl),
   }));
 
   const categoriaTipo =

@@ -10,6 +10,10 @@ export type BrandedEmailContent = {
   /** Primeiro nome ou nome completo; vazio → "Olá!" */
   name: string;
   paragraphs: string[];
+  /** Lista com marcadores depois dos parágrafos (ex.: documentos em falta). */
+  list?: string[];
+  /** Parágrafos depois da lista. */
+  afterList?: string[];
   cta?: { label: string; url: string };
   /** Frase final antes do rodapé, ex.: "Bem-vindo à comunidade Pika!" */
   closing?: string;
@@ -57,6 +61,8 @@ export function renderBrandedEmail(content: BrandedEmailContent): {
     hello,
     "",
     ...content.paragraphs.flatMap((p) => [p, ""]),
+    ...(content.list?.length ? [...content.list.map((item) => `  • ${item}`), ""] : []),
+    ...(content.afterList ?? []).flatMap((p) => [p, ""]),
     ...(content.cta ? [`${content.cta.label}: ${content.cta.url}`, ""] : []),
     ...(content.closing ? [content.closing, ""] : []),
     `Equipa Pika | ${BRAND.site}`,
@@ -66,6 +72,18 @@ export function renderBrandedEmail(content: BrandedEmailContent): {
     "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;";
   const p = (inner: string) =>
     `<p style="margin:0 0 16px;${font}font-size:16px;line-height:1.55;color:${BRAND.ink};">${inner}</p>`;
+
+  const list = content.list?.length
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px;background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;">
+        ${content.list
+          .map(
+            (item) => `<tr><td style="padding:8px 14px;${font}font-size:15px;line-height:1.45;color:${BRAND.ink};">
+          <span style="color:${BRAND.orange};font-weight:700;">&#9679;</span>&nbsp;&nbsp;${escapeHtml(item)}
+        </td></tr>`,
+          )
+          .join("\n        ")}
+      </table>`
+    : "";
 
   const cta = content.cta
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 20px;">
@@ -104,6 +122,8 @@ export function renderBrandedEmail(content: BrandedEmailContent): {
         <h1 style="margin:0 0 16px;${font}font-size:20px;line-height:1.35;font-weight:700;color:${BRAND.ink};">${escapeHtml(content.heading)}</h1>
         ${p(escapeHtml(hello))}
         ${content.paragraphs.map((x) => p(escapeHtml(x))).join("\n        ")}
+        ${list}
+        ${(content.afterList ?? []).map((x) => p(escapeHtml(x))).join("\n        ")}
         ${cta}
         ${content.closing ? p(escapeHtml(content.closing)) : ""}
         <hr style="border:none;border-top:1px solid ${BRAND.border};margin:8px 0 16px;">

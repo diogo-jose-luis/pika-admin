@@ -3,6 +3,7 @@
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faCloudArrowUp,
+  faFileExcel,
   faPalette,
   faPen,
   faPlus,
@@ -12,6 +13,7 @@ import {
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { DeleteConfirmModal } from "@/components/ui/DeleteConfirmModal";
 import { VehicleColorImagesOffCanvas } from "@/components/vehicle-models/VehicleColorImagesOffCanvas";
+import { ImportVehicleModelsOffCanvas } from "@/components/vehicle-models/ImportVehicleModelsOffCanvas";
 import { FaIcon } from "@/components/ui/FaIcon";
 import { RefreshDataButton } from "@/components/ui/RefreshDataButton";
 import { cn } from "@/lib/cn";
@@ -28,6 +30,12 @@ import {
 type CategoriaOption = { id: string; nome: string; ordem: number };
 
 type ModalMode = "add" | "edit";
+
+/**
+ * O campo "Tipo" (Sedan, SUV…) fica oculto a pedido do dono.
+ * Os valores já gravados em `modelo_viatura.tipo` mantêm-se; basta pôr `true` para o reactivar.
+ */
+const SHOW_BODY_TYPE = false;
 type ViewMode = "table" | "mosaic";
 
 type FormState = {
@@ -88,7 +96,7 @@ function AvailabilitySwitch({
 
 function formToInput(form: FormState): ModeloViaturaInput | null {
   if (!form.brand.trim() || !form.model.trim() || !form.year.trim()) return null;
-  if (!form.bodyType || !form.categoryId) return null;
+  if ((SHOW_BODY_TYPE && !form.bodyType) || !form.categoryId) return null;
   const yearNum = Number.parseInt(form.year, 10);
   if (!Number.isFinite(yearNum) || yearNum < 1900 || yearNum > 2100) return null;
 
@@ -96,7 +104,7 @@ function formToInput(form: FormState): ModeloViaturaInput | null {
     marca: form.brand.trim(),
     modelo: form.model.trim(),
     ano: yearNum,
-    tipo: form.bodyType,
+    tipo: form.bodyType === "—" ? "" : form.bodyType,
     imagem: form.previewUrl ?? DEFAULT_VEHICLE_IMAGE,
     disponivel: form.disponivel,
     categoriaId: form.categoryId,
@@ -159,6 +167,7 @@ export function VehicleModelsView() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<VehicleModelRecord | null>(null);
   const [colorTarget, setColorTarget] = useState<VehicleModelRecord | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
   const [form, setForm] = useState<FormState>(emptyForm);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const titleId = useId();
@@ -410,6 +419,15 @@ export function VehicleModelsView() {
           <RefreshDataButton loading={refreshing} onClick={() => void loadData(true)} />
           <button
             type="button"
+            onClick={() => setImportOpen(true)}
+            disabled={loading || categorias.length === 0}
+            className="inline-flex items-center gap-2 rounded-xl border-2 border-pika-primary bg-pika-card px-4 py-2 text-sm font-semibold text-pika-primary transition hover:bg-pika-primary hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <FontAwesomeIcon icon={faFileExcel} className="h-4 w-4" />
+            Importar Excel
+          </button>
+          <button
+            type="button"
             onClick={openAdd}
             disabled={loading || categorias.length === 0}
             className="inline-flex items-center gap-2 rounded-xl bg-pika-primary px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-pika-primary-dark disabled:cursor-not-allowed disabled:opacity-50"
@@ -430,7 +448,7 @@ export function VehicleModelsView() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             disabled={loading}
-            placeholder="Filtrar por marca, modelo, ano, tipo, categoria, estado, disponibilidade..."
+            placeholder="Filtrar por marca, modelo, ano, categoria, estado, disponibilidade..."
             className="w-full rounded-xl border border-pika-border bg-pika-card py-2.5 pl-11 pr-10 text-sm text-pika-ink outline-none ring-pika-primary/25 transition placeholder:text-pika-muted/80 focus:border-pika-primary focus:ring-2 disabled:cursor-not-allowed disabled:opacity-60"
             aria-label="Filtro rápido de modelos de viatura"
           />
@@ -469,7 +487,7 @@ export function VehicleModelsView() {
                   <th className="px-4 py-3">Marca</th>
                   <th className="px-4 py-3">Modelo</th>
                   <th className="px-4 py-3">Ano</th>
-                  <th className="px-4 py-3">Tipo</th>
+                  {SHOW_BODY_TYPE ? <th className="px-4 py-3">Tipo</th> : null}
                   <th className="px-4 py-3">Categoria</th>
                   <th className="px-4 py-3">Estado</th>
                   <th className="min-w-[160px] px-4 py-3">Disponível</th>
@@ -479,7 +497,7 @@ export function VehicleModelsView() {
               <tbody>
                 {Array.from({ length: 6 }).map((_, i) => (
                   <tr key={i} className="border-b border-pika-border">
-                    <td colSpan={8} className="px-4 py-4">
+                    <td colSpan={SHOW_BODY_TYPE ? 8 : 7} className="px-4 py-4">
                       <div className="h-8 animate-pulse rounded-lg bg-pika-page" />
                     </td>
                   </tr>
@@ -520,7 +538,7 @@ export function VehicleModelsView() {
                 <th className="whitespace-nowrap px-4 py-3">Marca</th>
                 <th className="whitespace-nowrap px-4 py-3">Modelo</th>
                 <th className="whitespace-nowrap px-4 py-3">Ano</th>
-                <th className="whitespace-nowrap px-4 py-3">Tipo</th>
+                {SHOW_BODY_TYPE ? <th className="whitespace-nowrap px-4 py-3">Tipo</th> : null}
                 <th className="whitespace-nowrap px-4 py-3">Categoria</th>
                 <th className="whitespace-nowrap px-4 py-3">Estado</th>
                 <th className="min-w-[160px] px-4 py-3">Disponível</th>
@@ -543,7 +561,9 @@ export function VehicleModelsView() {
                     {m.model}
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 text-pika-muted">{m.year}</td>
-                  <td className="whitespace-nowrap px-4 py-3 text-pika-muted">{m.bodyType}</td>
+                  {SHOW_BODY_TYPE ? (
+                    <td className="whitespace-nowrap px-4 py-3 text-pika-muted">{m.bodyType}</td>
+                  ) : null}
                   <td className="px-4 py-3">
                     <span
                       className={cn(
@@ -588,9 +608,11 @@ export function VehicleModelsView() {
                 className="flex flex-col overflow-hidden rounded-2xl border border-pika-border bg-pika-card shadow-sm"
               >
                 <div className="relative h-44 bg-slate-100">
-                  <span className="absolute left-3 top-3 z-10 text-xs font-medium text-pika-muted">
-                    {m.bodyType}
-                  </span>
+                  {SHOW_BODY_TYPE ? (
+                    <span className="absolute left-3 top-3 z-10 text-xs font-medium text-pika-muted">
+                      {m.bodyType}
+                    </span>
+                  ) : null}
                   <span
                     className={cn(
                       "absolute right-3 top-3 z-10 rounded-full px-2.5 py-0.5 text-xs font-semibold",
@@ -745,6 +767,7 @@ export function VehicleModelsView() {
                   placeholder="2024"
                 />
               </label>
+              {SHOW_BODY_TYPE ? (
               <label className="block text-sm">
                 <span className="mb-1.5 block font-medium text-pika-ink">Tipo</span>
                 <select
@@ -760,6 +783,7 @@ export function VehicleModelsView() {
                   ))}
                 </select>
               </label>
+              ) : null}
             </div>
 
             <label className="mt-4 block text-sm">
@@ -840,6 +864,13 @@ export function VehicleModelsView() {
       <VehicleColorImagesOffCanvas
         model={colorTarget}
         onClose={() => setColorTarget(null)}
+      />
+
+      <ImportVehicleModelsOffCanvas
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        categorias={categorias}
+        onImported={() => void loadData(true)}
       />
     </div>
   );

@@ -10,6 +10,7 @@ import {
   faCheck,
   faCircleCheck,
   faCircleXmark,
+  faEnvelope,
   faFileLines,
   faMagnifyingGlassMinus,
   faMagnifyingGlassPlus,
@@ -24,6 +25,7 @@ import type {
   ValidationDocumentSide,
 } from "@/lib/validacao-motorista";
 import { cn } from "@/lib/cn";
+import { RequestDocumentsOffCanvas } from "@/components/drivers/RequestDocumentsOffCanvas";
 
 type DriverValidationReviewViewProps = {
   detail: ValidacaoMotoristaDetail;
@@ -139,6 +141,8 @@ export function DriverValidationReviewView({
   const [vehicleSaving, setVehicleSaving] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [requestDocsOpen, setRequestDocsOpen] = useState(false);
+  const missingCount = detail.fileChecks.filter((f) => !f.present).length;
   const [vehicleForm, setVehicleForm] = useState({
     marca: detail.marca,
     modelo: detail.modelo,
@@ -226,6 +230,15 @@ export function DriverValidationReviewView({
 
   return (
     <div className="space-y-5 md:space-y-6">
+      <RequestDocumentsOffCanvas
+        open={requestDocsOpen}
+        onClose={() => setRequestDocsOpen(false)}
+        validacaoId={detail.id}
+        driverName={detail.driverDisplayName}
+        driverEmail={detail.email === "—" ? "" : detail.email}
+        fileChecks={detail.fileChecks}
+        onSent={setActionNotice}
+      />
       <Link
         href="/validacao-motoristas"
         className="inline-flex items-center gap-2 text-sm font-medium text-pika-primary transition hover:text-pika-primary-dark"
@@ -298,7 +311,14 @@ export function DriverValidationReviewView({
           </section>
 
           <section className="mt-6">
-            <h3 className="text-sm font-bold text-pika-primary">Ficheiros enviados</h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-pika-primary">Ficheiros enviados</h3>
+              {missingCount > 0 ? (
+                <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-600">
+                  {missingCount} em falta
+                </span>
+              ) : null}
+            </div>
             <ul className="mt-3 divide-y divide-pika-border rounded-lg border border-pika-border bg-pika-page/80">
               {detail.fileChecks.map((f) => (
                 <li
@@ -318,6 +338,20 @@ export function DriverValidationReviewView({
                 </li>
               ))}
             </ul>
+            <button
+              type="button"
+              onClick={() => {
+                setActionNotice(null);
+                setRequestDocsOpen(true);
+              }}
+              className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl border-2 border-pika-primary bg-pika-card px-4 py-2.5 text-sm font-semibold text-pika-primary transition hover:bg-pika-primary hover:text-white"
+            >
+              <FontAwesomeIcon icon={faEnvelope} className="h-4 w-4" />
+              Enviar e-mail de documentos
+            </button>
+            {actionNotice ? (
+              <p className="mt-2 text-xs text-emerald-700">{actionNotice}</p>
+            ) : null}
           </section>
 
           <section className="mt-6">
