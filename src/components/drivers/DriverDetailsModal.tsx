@@ -203,6 +203,11 @@ export function DriverDetailsModal({ driver, onClose }: DriverDetailsModalProps)
           <div className="rounded-xl border border-pika-border bg-pika-card px-4 py-5 text-center">
             <p className="text-lg font-bold text-pika-ink sm:text-xl">{driver.registeredAt}</p>
             <p className="mt-1 text-sm text-pika-muted">Data de Cadastro</p>
+            {driver.updatedAt !== "—" ? (
+              <p className="mt-1 text-xs text-pika-muted">
+                Atualizado em {driver.updatedAt}
+              </p>
+            ) : null}
           </div>
         </div>
       </div>

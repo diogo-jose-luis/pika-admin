@@ -77,7 +77,7 @@ export async function GET() {
     const passengers = passengerDocs
       .map((doc) => {
         const data = doc.data() as PassengerUserDoc;
-        const created = toDate(data.created_time);
+        const created = toDate(data.created_at ?? data.created_time);
         if (created) createdDates.push(created);
 
         const stats = statsByPassengerId.get(doc.id) ?? emptyPassengerStats();

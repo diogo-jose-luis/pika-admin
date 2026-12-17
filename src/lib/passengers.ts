@@ -2,6 +2,7 @@ import { formatKz } from "@/lib/format-kz";
 import { formatRideDate } from "@/lib/ride-history";
 import {
   avatarClassForId,
+  formatUserDate,
   initialsFromName,
   mapUserEstadoToLabel,
   toDate,
@@ -33,6 +34,8 @@ export type PassengerRow = {
   authorized: boolean;
   authorizedLabel: "Autorizado" | "Não autorizado";
   problemCount: number;
+  registeredAt: string;
+  updatedAt: string;
 };
 
 export type PassengersSummary = {
@@ -48,6 +51,8 @@ export type PassengerUserDoc = {
   phone_number?: string;
   uid?: string;
   created_time?: unknown;
+  created_at?: unknown;
+  updated_at?: unknown;
   estado?: number;
   isDriver?: boolean;
   autorizado?: boolean | number | string;
@@ -96,6 +101,8 @@ export function mapUserToPassengerRow(
     authorized,
     authorizedLabel: authorizationStatusLabel(authorized),
     problemCount: 0,
+    registeredAt: formatUserDate(data.created_at ?? data.created_time),
+    updatedAt: formatUserDate(data.updated_at),
   };
 }
 

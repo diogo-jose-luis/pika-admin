@@ -51,6 +51,7 @@ export type DriverCard = {
   totalRides: number;
   totalEarningsKz: string;
   registeredAt: string;
+  updatedAt: string;
 };
 
 export type DriversSummary = {
@@ -66,6 +67,8 @@ export type UserDoc = {
   phone_number?: string;
   uid?: string;
   created_time?: unknown;
+  created_at?: unknown;
+  updated_at?: unknown;
   estado?: number;
   IBAN?: string;
   bilhete_numero?: string;
@@ -221,7 +224,8 @@ export function mapUserToDriverCard(
     verificationDocs: buildVerificationDocs(data),
     totalRides: stats.completedCount,
     totalEarningsKz: formatEarningsDisplay(earningsTotal),
-    registeredAt: formatUserDate(data.created_time),
+    registeredAt: formatUserDate(data.created_at ?? data.created_time),
+    updatedAt: formatUserDate(data.updated_at),
   };
 }
 

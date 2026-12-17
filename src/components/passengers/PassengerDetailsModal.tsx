@@ -20,12 +20,6 @@ type PassengerDetailsModalProps = {
   onClose: () => void;
 };
 
-function registeredAtLabel(serial: number) {
-  const month = String((serial % 12) + 1).padStart(2, "0");
-  const day = String((serial % 27) + 1).padStart(2, "0");
-  return `2025/${month}/${day}`;
-}
-
 export function PassengerDetailsModal({
   passenger,
   onClose,
@@ -134,9 +128,14 @@ export function PassengerDetailsModal({
           </div>
           <div className="rounded-xl border border-pika-border bg-pika-card px-4 py-5 text-center">
             <p className="text-lg font-bold text-pika-ink sm:text-xl">
-              {registeredAtLabel(passenger.serial)}
+              {passenger.registeredAt}
             </p>
             <p className="mt-1 text-sm text-pika-muted">Data de Cadastro</p>
+            {passenger.updatedAt !== "—" ? (
+              <p className="mt-1 text-xs text-pika-muted">
+                Atualizado em {passenger.updatedAt}
+              </p>
+            ) : null}
           </div>
         </div>
 
