@@ -208,6 +208,35 @@ export function AlterarDadosDetailsModal({
         </div>
 
         <div className="mt-6">
+          <h3 className="text-sm font-bold text-pika-primary">Viatura</h3>
+          {detail.userFound && !detail.currentVehicle ? (
+            <p className="mt-1 text-xs text-pika-muted">
+              O motorista ainda não tem viatura registada: ao aprovar, é criada com estes dados.
+            </p>
+          ) : null}
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <Field label="Marca" requested={detail.veiculo.marca} current={detail.currentVehicle?.marca} />
+            <Field label="Modelo" requested={detail.veiculo.modelo} current={detail.currentVehicle?.modelo} />
+            <Field
+              label="Ano de fabrico"
+              requested={detail.veiculo.anoFabrico}
+              current={detail.currentVehicle?.anoFabrico}
+            />
+            <Field label="Cor" requested={detail.veiculo.cor} current={detail.currentVehicle?.cor} />
+            <Field
+              label="Categoria"
+              requested={detail.veiculo.categoria}
+              current={detail.currentVehicle?.categoria}
+            />
+            <Field
+              label="Matrícula da viatura"
+              requested={detail.veiculo.matricula}
+              current={detail.currentVehicle?.matricula}
+            />
+          </div>
+        </div>
+
+        <div className="mt-6">
           <h3 className="text-sm font-bold text-pika-primary">Fotografia e documentos</h3>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <figure className="overflow-hidden rounded-xl border border-pika-border bg-pika-page">
@@ -299,7 +328,7 @@ export function AlterarDadosDetailsModal({
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <FontAwesomeIcon icon={faCheck} className="h-4 w-4" />
-              {busy ? "A aplicar…" : "Aprovar e copiar para users"}
+              {busy ? "A aplicar…" : "Aprovar e atualizar perfil e viatura"}
             </button>
           </div>
         ) : null}

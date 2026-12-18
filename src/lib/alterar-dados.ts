@@ -48,6 +48,34 @@ export type AlterarDadosDoc = {
   fotografia?: unknown;
   mostrar_transito_mapa?: boolean;
   mostrar_minha_localizacao?: boolean;
+  // Viatura (copiados para veiculo_provisorio quando aprovado).
+  marca?: string;
+  modelo?: string;
+  anoFabrico?: number | string;
+  cor?: string;
+  categoria_ref?: unknown;
+  categoria_descricao?: string;
+};
+
+/** Viatura do motorista (`veiculo_provisorio`), só os campos mostrados. */
+export type VehicleSnippet = {
+  marca?: string;
+  modelo?: string;
+  anoFabrico?: number | string;
+  ano?: number | string;
+  cor?: string;
+  cor_texto?: string;
+  matricula?: string;
+  categoria_descricao?: string;
+};
+
+export type AlterarDadosVehicle = {
+  marca: string;
+  modelo: string;
+  anoFabrico: string;
+  cor: string;
+  categoria: string;
+  matricula: string;
 };
 
 export type AlterarDadosImageField = {
@@ -72,6 +100,7 @@ export type AlterarDadosRow = {
   userFound: boolean;
   userDocId: string | null;
   currentName: string;
+  veiculoResumo: string;
 };
 
 export type AlterarDadosDetail = AlterarDadosRow & {
@@ -79,6 +108,8 @@ export type AlterarDadosDetail = AlterarDadosRow & {
   mostrarTransitoMapa: boolean | null;
   mostrarMinhaLocalizacao: boolean | null;
   images: AlterarDadosImageField[];
+  veiculo: AlterarDadosVehicle;
+  currentVehicle: AlterarDadosVehicle | null;
   current: {
     displayName: string;
     phone: string;
@@ -181,6 +212,67 @@ export function userUpdateFromAlterarDados(
   return payload;
 }
 
+/** Ano de fabrico válido (inteiro 1900–2100) ou null. */
+export function parseAnoFabrico(value: unknown): number | null {
+  const n =
+    typeof value === "number" ? value : Number.parseInt(String(value ?? "").trim(), 10);
+  return Number.isInteger(n) && n >= 1900 && n <= 2100 ? n : null;
+}
+
+/** A solicitação traz algum dado da viatura? */
+export function hasVehicleChanges(doc: AlterarDadosDoc): boolean {
+  return Object.keys(vehicleUpdateFromAlterarDados(doc)).length > 0;
+}
+
+/**
+ * Campos a gravar em `veiculo_provisorio` quando a solicitação é aprovada.
+ * Só valores preenchidos. `categoria_ref` segue tal como veio (o servidor
+ * converte-o numa referência a `categorias` se vier como texto).
+ */
+export function vehicleUpdateFromAlterarDados(
+  doc: AlterarDadosDoc,
+): Record<string, unknown> {
+  const payload: Record<string, unknown> = {};
+  setIfString(payload, doc.marca, "marca");
+  setIfString(payload, doc.modelo, "modelo");
+  setIfString(payload, doc.matricula, "matricula");
+  const ano = parseAnoFabrico(doc.anoFabrico);
+  if (ano != null) {
+    payload.anoFabrico = ano;
+    payload.ano = ano;
+  }
+  if (typeof doc.cor === "string" && doc.cor.trim()) {
+    payload.cor = doc.cor.trim();
+    payload.cor_texto = doc.cor.trim();
+  }
+  if (doc.categoria_ref != null && refToDocId(doc.categoria_ref)) {
+    payload.categoria_ref = doc.categoria_ref;
+  }
+  setIfString(payload, doc.categoria_descricao, "categoria_descricao");
+  return payload;
+}
+
+function vehicleView(v: {
+  marca?: unknown;
+  modelo?: unknown;
+  anoFabrico?: unknown;
+  ano?: unknown;
+  cor?: unknown;
+  cor_texto?: unknown;
+  matricula?: unknown;
+  categoria_descricao?: unknown;
+}): AlterarDadosVehicle {
+  const ano = parseAnoFabrico(v.anoFabrico) ?? parseAnoFabrico(v.ano);
+  return {
+    marca: readString(v.marca) || "—",
+    modelo: readString(v.modelo) || "—",
+    anoFabrico: ano != null ? String(ano) : "—",
+    cor: readString(v.cor) || readString(v.cor_texto) || "—",
+    categoria: readString(v.categoria_descricao) || "—",
+    matricula: readString(v.matricula) || "—",
+  };
+}
+
 export function mapAlterarDadosRow(
   id: string,
   data: AlterarDadosDoc,
@@ -208,6 +300,8 @@ export function mapAlterarDadosRow(
     userFound: Boolean(user),
     userDocId: user?.id ?? null,
     currentName: user?.data.display_name?.trim() || "—",
+    veiculoResumo:
+      [readString(data.marca), readString(data.modelo)].filter(Boolean).join(" ") || "—",
   };
 }
 
@@ -215,6 +309,7 @@ export function mapAlterarDadosDetail(
   id: string,
   data: AlterarDadosDoc,
   usersByUid: Map<string, { id: string; data: UserProfileSnippet }>,
+  currentVehicle: VehicleSnippet | null = null,
 ): AlterarDadosDetail {
   const row = mapAlterarDadosRow(id, data, usersByUid);
   const user = row.uid ? usersByUid.get(row.uid) : undefined;
@@ -224,6 +319,8 @@ export function mapAlterarDadosDetail(
     sobre: readString(data.sobre),
     mostrarTransitoMapa: readBool(data.mostrar_transito_mapa),
     mostrarMinhaLocalizacao: readBool(data.mostrar_minha_localizacao),
+    veiculo: vehicleView(data),
+    currentVehicle: currentVehicle ? vehicleView(currentVehicle) : null,
     images: [
       {
         key: "fotografia",
@@ -302,6 +399,7 @@ export function alterarDadosMatchesSearch(
     row.nomeEmpresa,
     row.bilheteNumero,
     row.matricula,
+    row.veiculoResumo,
     row.id,
   ]
     .join(" ")

@@ -1,13 +1,51 @@
-import type { DocumentSnapshot, Firestore } from "firebase-admin/firestore";
+import {
+  DocumentReference,
+  type DocumentSnapshot,
+  type Firestore,
+} from "firebase-admin/firestore";
 import { getFirestore } from "@/lib/firebase-admin";
+import { refToDocId } from "@/lib/firestore-ref";
 import {
   ALTERAR_DADOS_COLLECTION,
   mapAlterarDadosDetail,
   readAlterarDadosUid,
   userUpdateFromAlterarDados,
+  vehicleUpdateFromAlterarDados,
   type AlterarDadosDoc,
   type UserProfileSnippet,
+  type VehicleSnippet,
 } from "@/lib/alterar-dados";
+
+const VEICULOS = "veiculo_provisorio";
+
+/** Viatura do motorista em `veiculo_provisorio` (campo `motorista` = ref a users). */
+export async function findVehicleForUser(
+  db: Firestore,
+  userDocId: string,
+): Promise<{ id: string; data: VehicleSnippet } | null> {
+  const ref = db.collection("users").doc(userDocId);
+  const porRef = await db.collection(VEICULOS).where("motorista", "==", ref).limit(1).get();
+  if (!porRef.empty) {
+    return { id: porRef.docs[0]!.id, data: porRef.docs[0]!.data() as VehicleSnippet };
+  }
+  // Documentos antigos podem ter `motorista` gravado como texto (path).
+  const todos = await db.collection(VEICULOS).get();
+  for (const doc of todos.docs) {
+    if (refToDocId(doc.get("motorista")) === userDocId) {
+      return { id: doc.id, data: doc.data() as VehicleSnippet };
+    }
+  }
+  return null;
+}
+
+/** Garante que categoria_ref é uma referência a `categorias` (e não texto). */
+function normalizarCategoriaRef(db: Firestore, payload: Record<string, unknown>) {
+  const valor = payload.categoria_ref;
+  if (valor == null || valor instanceof DocumentReference) return;
+  const id = refToDocId(valor);
+  if (id) payload.categoria_ref = db.collection("categorias").doc(id);
+  else delete payload.categoria_ref;
+}
 
 const GET_ALL_CHUNK = 100;
 const UID_IN_CHUNK = 30;
@@ -88,10 +126,11 @@ export async function fetchAlterarDadosDetail(id: string) {
   const doc = await db.collection(ALTERAR_DADOS_COLLECTION).doc(id).get();
   if (!doc.exists) return null;
   const data = doc.data() as AlterarDadosDoc;
-  const usersByUid = await resolveUsersByUids(db, [
-    readAlterarDadosUid(data.uid),
-  ]);
-  return mapAlterarDadosDetail(id, data, usersByUid);
+  const uid = readAlterarDadosUid(data.uid);
+  const usersByUid = await resolveUsersByUids(db, [uid]);
+  const user = uid ? usersByUid.get(uid) : undefined;
+  const vehicle = user ? await findVehicleForUser(db, user.id) : null;
+  return mapAlterarDadosDetail(id, data, usersByUid, vehicle?.data ?? null);
 }
 
 export async function applyAlterarDadosDecision(
@@ -157,6 +196,22 @@ export async function applyAlterarDadosDecision(
         const payload = userUpdateFromAlterarDados(item.data);
         if (Object.keys(payload).length > 0) {
           batch.update(db.collection("users").doc(user.id), payload);
+          writes += 1;
+        }
+
+        // Viatura: atualiza a do motorista ou cria-a se ainda não existir.
+        const veiculo = vehicleUpdateFromAlterarDados(item.data);
+        if (Object.keys(veiculo).length > 0) {
+          normalizarCategoriaRef(db, veiculo);
+          const atual = await findVehicleForUser(db, user.id);
+          if (atual) {
+            batch.update(db.collection(VEICULOS).doc(atual.id), veiculo);
+          } else {
+            batch.set(db.collection(VEICULOS).doc(), {
+              ...veiculo,
+              motorista: db.collection("users").doc(user.id),
+            });
+          }
           writes += 1;
         }
       }

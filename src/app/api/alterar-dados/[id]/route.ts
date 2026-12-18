@@ -11,6 +11,7 @@ import {
 import {
   applyAlterarDadosDecision,
   fetchAlterarDadosDetail,
+  findVehicleForUser,
   resolveUsersByUids,
 } from "@/lib/alterar-dados-server";
 
@@ -73,10 +74,11 @@ export async function PATCH(request: Request, context: RouteContext) {
 
     const doc = await db.collection(ALTERAR_DADOS_COLLECTION).doc(id).get();
     const data = { ...(doc.data() as AlterarDadosDoc), estado };
-    const usersByUid = await resolveUsersByUids(db, [
-      readAlterarDadosUid(data.uid),
-    ]);
-    const detail = mapAlterarDadosDetail(id, data, usersByUid);
+    const uid = readAlterarDadosUid(data.uid);
+    const usersByUid = await resolveUsersByUids(db, [uid]);
+    const user = uid ? usersByUid.get(uid) : undefined;
+    const vehicle = user ? await findVehicleForUser(db, user.id) : null;
+    const detail = mapAlterarDadosDetail(id, data, usersByUid, vehicle?.data ?? null);
 
     return NextResponse.json({ detail, failures });
   } catch (error) {
