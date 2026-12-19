@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getFirestore } from "@/lib/firebase-admin";
+import { requireAdmin } from "@/lib/require-admin";
 import {
   docFromInput,
   mapCategoriaDoc,
@@ -29,6 +30,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const denied = await requireAdmin();
+  if (denied) return denied;
   try {
     const body = (await request.json()) as CategoriaInput;
     const data = docFromInput(body);

@@ -19,6 +19,7 @@ import {
   sortCategorias,
 } from "@/lib/categorias";
 import { CategoryModal } from "./CategoryModal";
+import { PriceScenariosSection } from "./PriceScenariosSection";
 
 function SettingsSwitch({
   checked,
@@ -520,6 +521,17 @@ export function PricesCategoriesTab() {
           </p>
         </WhiteCard>
       ) : null}
+
+      <PriceScenariosSection
+        categorias={categorias}
+        onApplied={(list) => {
+          const sorted = sortCategorias(list);
+          setCategorias(sorted);
+          const nextDrafts: Record<string, CategoriaInput> = {};
+          for (const c of sorted) nextDrafts[c.id] = categoriaToInput(c);
+          setDrafts(nextDrafts);
+        }}
+      />
 
       <WhiteCard>
         <h3 className="text-base font-bold text-pika-ink md:text-lg">

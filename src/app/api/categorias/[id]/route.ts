@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getFirestore } from "@/lib/firebase-admin";
+import { requireAdmin } from "@/lib/require-admin";
 import { docFromInput, mapCategoriaDoc, type CategoriaInput } from "@/lib/categorias";
 
 export const dynamic = "force-dynamic";
@@ -7,6 +8,8 @@ export const dynamic = "force-dynamic";
 type RouteContext = { params: Promise<{ id: string }> };
 
 export async function PATCH(request: Request, context: RouteContext) {
+  const denied = await requireAdmin();
+  if (denied) return denied;
   try {
     const { id } = await context.params;
     const body = (await request.json()) as CategoriaInput;
@@ -44,6 +47,8 @@ export async function PATCH(request: Request, context: RouteContext) {
 }
 
 export async function DELETE(_request: Request, context: RouteContext) {
+  const denied = await requireAdmin();
+  if (denied) return denied;
   try {
     const { id } = await context.params;
     const db = getFirestore();
