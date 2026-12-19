@@ -5,13 +5,13 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faBuilding,
   faCheck,
-  faIdCard,
   faPhone,
   faBuildingColumns,
   faUser,
   faXmark,
 } from "@fortawesome/free-solid-svg-icons";
 import { cn } from "@/lib/cn";
+import { ImageGallery } from "@/components/ui/ImageGallery";
 import type { AlterarDadosDetail } from "@/lib/alterar-dados";
 
 type AlterarDadosDetailsModalProps = {
@@ -88,7 +88,7 @@ export function AlterarDadosDetailsModal({
   const pending = detail.statusCode === 0;
   const requestedPhoto = detail.images.find((img) => img.key === "fotografia")?.url;
   const headerPhoto = requestedPhoto || detail.current?.photoUrl || null;
-  const documentImages = detail.images.filter((img) => img.key !== "fotografia");
+  const documentImagesAll = detail.images;
 
   return (
     <div
@@ -238,53 +238,12 @@ export function AlterarDadosDetailsModal({
 
         <div className="mt-6">
           <h3 className="text-sm font-bold text-pika-primary">Fotografia e documentos</h3>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <figure className="overflow-hidden rounded-xl border border-pika-border bg-pika-page">
-              <figcaption className="flex items-center gap-2 border-b border-pika-border px-3 py-2 text-xs font-semibold text-pika-ink">
-                <FontAwesomeIcon icon={faUser} className="h-3.5 w-3.5 text-pika-muted" />
-                Fotografia
-              </figcaption>
-              {requestedPhoto ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={requestedPhoto}
-                  alt="Fotografia"
-                  className="h-44 w-full object-cover"
-                />
-              ) : (
-                <p className="px-3 py-10 text-center text-sm text-pika-muted">
-                  Sem fotografia anexada
-                </p>
-              )}
-              {detail.current?.photoUrl ? (
-                <p className="border-t border-pika-border px-3 py-2 text-xs text-pika-muted">
-                  Atual no perfil: fotografia existente
-                </p>
-              ) : null}
-            </figure>
-            {documentImages.map((img) => (
-              <figure
-                key={img.key}
-                className="overflow-hidden rounded-xl border border-pika-border bg-pika-page"
-              >
-                <figcaption className="flex items-center gap-2 border-b border-pika-border px-3 py-2 text-xs font-semibold text-pika-ink">
-                  <FontAwesomeIcon icon={faIdCard} className="h-3.5 w-3.5 text-pika-muted" />
-                  {img.label}
-                </figcaption>
-                {img.url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={img.url}
-                    alt={img.label}
-                    className="h-44 w-full object-cover"
-                  />
-                ) : (
-                  <p className="px-3 py-10 text-center text-sm text-pika-muted">
-                    Sem documento
-                  </p>
-                )}
-              </figure>
-            ))}
+          <p className="mt-1 text-xs text-pika-muted">
+            Clique numa imagem para a ver em grande.
+            {detail.current?.photoUrl ? " O motorista já tem fotografia no perfil." : ""}
+          </p>
+          <div className="mt-3">
+            <ImageGallery images={documentImagesAll} emptyLabel="Não anexado" />
           </div>
         </div>
 
@@ -311,7 +270,13 @@ export function AlterarDadosDetailsModal({
         </div>
 
         {pending ? (
-          <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <p className="mt-6 text-xs text-pika-muted">
+            Ao aprovar ou rejeitar, o motorista recebe uma notificação push e um e-mail.
+          </p>
+        ) : null}
+
+        {pending ? (
+          <div className="mt-3 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <button
               type="button"
               onClick={onReject}

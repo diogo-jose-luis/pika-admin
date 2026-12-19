@@ -679,6 +679,7 @@ export function DriversView() {
         <DriverDetailsModal
           driver={detailDriver}
           onClose={() => setDetailDriver(null)}
+          onUpdated={() => void loadDrivers(true)}
         />
       ) : null}
 

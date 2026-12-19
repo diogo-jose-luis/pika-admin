@@ -17,10 +17,24 @@ type SmtpConfig = {
   pass: string;
 };
 
+/**
+ * Conta de envio dos e-mails do painel (aprovações, validações,
+ * autorizações de motoristas e passageiros). Usada quando não há variáveis
+ * SMTP_* no ambiente; as variáveis, se existirem, têm prioridade.
+ * O reset de palavra-passe do login é enviado pela API Laravel (não usa isto).
+ */
+const DEFAULT_SMTP: SmtpConfig = {
+  host: "ssl0.ovh.net",
+  port: 465,
+  secure: true,
+  from: "PIKA <noreply@pika.ao>",
+  user: "noreply@pika.ao",
+  pass: "Angola@2026",
+};
+
 function readSmtpConfig(): SmtpConfig | null {
   const host = process.env.SMTP_HOST?.trim();
-  const from = process.env.MAIL_FROM?.trim();
-  if (!host || !from) return null;
+  if (!host) return DEFAULT_SMTP;
 
   const port = Number(process.env.SMTP_PORT || 587);
   const secure =
@@ -32,7 +46,7 @@ function readSmtpConfig(): SmtpConfig | null {
     host,
     port: Number.isFinite(port) ? port : 587,
     secure,
-    from,
+    from: process.env.MAIL_FROM?.trim() || DEFAULT_SMTP.from,
     user: process.env.SMTP_USER?.trim() || "",
     pass: process.env.SMTP_PASS?.trim() || "",
   };

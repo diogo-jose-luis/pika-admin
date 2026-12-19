@@ -23,7 +23,8 @@ const DRIVER_APP_URL =
   process.env.PIKA_DRIVER_APP_URL?.trim() || "https://www.pika.ao";
 
 type NoticeCopy = {
-  push: { title: string; body: string };
+  /** initialPageName: página do app do motorista a abrir ao tocar. */
+  push: { title: string; body: string; initialPageName?: string };
   subject: string;
   email: Omit<BrandedEmailContent, "name">;
 };
@@ -98,6 +99,40 @@ const NOTICES = {
       closing: "Obrigado pela compreensão.",
     },
   },
+  alteracao_approved: {
+    push: {
+      title: "Alteração de dados aprovada ✅",
+      body: "A tua solicitação de alteração de dados foi aprovada. O teu perfil e a tua viatura já estão atualizados.",
+      initialPageName: "SolicitarAlteracaoDadosDriver",
+    },
+    subject: "A tua alteração de dados foi aprovada",
+    email: {
+      heading: "A tua alteração de dados foi aprovada",
+      paragraphs: [
+        "A nossa equipa analisou a tua solicitação de alteração de dados e aprovou-a.",
+        "Os novos dados e documentos já estão no teu perfil de motorista e na tua viatura.",
+      ],
+      cta: { label: "Abrir a app", url: DRIVER_APP_URL },
+      closing: "Boas viagens com o Pika!",
+    },
+  },
+  alteracao_rejected: {
+    push: {
+      title: "Alteração de dados não aprovada",
+      body: "Não foi possível aprovar a tua solicitação de alteração de dados. Consulta o teu e-mail para mais detalhes.",
+      initialPageName: "SolicitarAlteracaoDadosDriver",
+    },
+    subject: "A tua alteração de dados não foi aprovada",
+    email: {
+      heading: "A tua alteração de dados não foi aprovada",
+      paragraphs: [
+        "Analisámos a tua solicitação de alteração de dados e, de momento, não foi possível aprová-la.",
+        "Isto pode acontecer quando algum documento está ilegível, incompleto, fora da validade ou não corresponde aos dados indicados (por exemplo, a frente ou o verso do B.I., da carta de condução ou do livrete, ou as fotografias da viatura).",
+        "Podes corrigir os dados e enviar uma nova solicitação na app. Se achas que se trata de um engano, responde a este e-mail.",
+      ],
+      closing: "Obrigado pela compreensão.",
+    },
+  },
 } as const satisfies Record<string, NoticeCopy>;
 
 export type DriverNoticeKind = keyof typeof NOTICES;
@@ -158,6 +193,7 @@ export async function deliverDriverNotice(
         userId: driver.id,
         title: copy.push.title,
         body: copy.push.body,
+        initialPageName: copy.push.initialPageName,
       })),
     ));
   } catch (error) {
@@ -227,5 +263,18 @@ export async function notifyDriversOfValidationDecision(
   return deliverDriverNotice(
     drivers,
     decision === "approved" ? "validation_approved" : "validation_rejected",
+  );
+}
+
+/** Aviso (push + e-mail) da decisão sobre uma solicitação em /alterar-dados. */
+export async function notifyDriversOfAlteracaoDecision(
+  db: Firestore,
+  driverIds: string[],
+  decision: ValidationDecision,
+): Promise<DriverNoticeResult> {
+  const drivers = await loadDrivers(db, driverIds);
+  return deliverDriverNotice(
+    drivers,
+    decision === "approved" ? "alteracao_approved" : "alteracao_rejected",
   );
 }

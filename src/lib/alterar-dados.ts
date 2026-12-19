@@ -1,3 +1,7 @@
+import {
+  ALTERAR_DADOS_ATTACHMENTS,
+  type AttachmentImage,
+} from "@/lib/driver-attachments";
 import { refToDocId } from "@/lib/firestore-ref";
 import { formatRideDate } from "@/lib/ride-history";
 import { toDate } from "@/lib/users-shared";
@@ -55,6 +59,19 @@ export type AlterarDadosDoc = {
   cor?: string;
   categoria_ref?: unknown;
   categoria_descricao?: string;
+  // Anexos enviados pela app (frente/verso e fotos da viatura).
+  bilhete_frente?: unknown;
+  bilhete_verso?: unknown;
+  carta_conducao_frente?: unknown;
+  carta_conducao_verso?: unknown;
+  livrete_frente?: unknown;
+  livrete_verso?: unknown;
+  veiculo_imagem?: unknown;
+  veiculo_exterior?: unknown;
+  veiculo_interior?: unknown;
+  veiculo_frente?: unknown;
+  veiculo_trazeira?: unknown;
+  veiculo_lateral?: unknown;
 };
 
 /** Viatura do motorista (`veiculo_provisorio`), só os campos mostrados. */
@@ -78,11 +95,7 @@ export type AlterarDadosVehicle = {
   matricula: string;
 };
 
-export type AlterarDadosImageField = {
-  key: string;
-  label: string;
-  url: string | null;
-};
+export type AlterarDadosImageField = AttachmentImage;
 
 export type AlterarDadosRow = {
   id: string;
@@ -207,9 +220,28 @@ export function userUpdateFromAlterarDados(
   setIfString(payload, doc.matricula, "matricula");
   const fotografia = firestoreImageStorageValue(doc.fotografia);
   if (fotografia) payload.photo_url = fotografia;
+  copyAttachments(doc, "users", payload);
+  // Campos antigos (frente) que outras partes da app ainda leem.
+  if (payload.bilhete_frente) payload.bilhete = payload.bilhete_frente;
+  if (payload.carta_conducao_frente) payload.carta_conducao = payload.carta_conducao_frente;
+  if (payload.livrete_frente) payload.livrete = payload.livrete_frente;
   setIfBool(payload, doc.mostrar_transito_mapa, "mostrar_transito_mapa");
   setIfBool(payload, doc.mostrar_minha_localizacao, "mostrar_minha_localizacao");
   return payload;
+}
+
+/** Copia os anexos preenchidos da solicitação para o destino indicado. */
+function copyAttachments(
+  doc: AlterarDadosDoc,
+  target: "users" | "veiculo",
+  payload: Record<string, unknown>,
+) {
+  const source = doc as Record<string, unknown>;
+  for (const a of ALTERAR_DADOS_ATTACHMENTS) {
+    if (a.target !== target) continue;
+    const value = firestoreImageStorageValue(source[a.key]);
+    if (value) payload[a.dest] = value;
+  }
 }
 
 /** Ano de fabrico válido (inteiro 1900–2100) ou null. */
@@ -249,6 +281,7 @@ export function vehicleUpdateFromAlterarDados(
     payload.categoria_ref = doc.categoria_ref;
   }
   setIfString(payload, doc.categoria_descricao, "categoria_descricao");
+  copyAttachments(doc, "veiculo", payload);
   return payload;
 }
 
@@ -327,31 +360,24 @@ export function mapAlterarDadosDetail(
         label: "Fotografia",
         url: resolveFirestoreImageUrl(data.fotografia),
       },
-      {
-        key: "carta_conducao",
-        label: "Carta de condução",
-        url: resolveFirestoreImageUrl(data.carta_conducao),
-      },
-      {
-        key: "seguro",
-        label: "Seguro",
-        url: resolveFirestoreImageUrl(data.seguro),
-      },
-      {
-        key: "licenca_veiculo",
-        label: "Licença do veículo",
-        url: resolveFirestoreImageUrl(data.licenca_veiculo),
-      },
-      {
-        key: "bilhete",
-        label: "Bilhete de identidade",
-        url: resolveFirestoreImageUrl(data.bilhete),
-      },
-      {
-        key: "livrete",
-        label: "Livrete",
-        url: resolveFirestoreImageUrl(data.livrete),
-      },
+      ...ALTERAR_DADOS_ATTACHMENTS.map((a) => ({
+        key: a.key,
+        label: a.label,
+        url: resolveFirestoreImageUrl((data as Record<string, unknown>)[a.key]),
+      })),
+      // Campos antigos: só aparecem se a solicitação os trouxer.
+      ...[
+        { key: "carta_conducao", label: "Carta de condução (antigo)" },
+        { key: "seguro", label: "Seguro" },
+        { key: "licenca_veiculo", label: "Licença do veículo" },
+        { key: "bilhete", label: "Bilhete de identidade (antigo)" },
+        { key: "livrete", label: "Livrete (antigo)" },
+      ]
+        .map((f) => ({
+          ...f,
+          url: resolveFirestoreImageUrl((data as Record<string, unknown>)[f.key]),
+        }))
+        .filter((f) => f.url),
     ],
     current: user
       ? {

@@ -3,6 +3,7 @@ import {
   type DocumentSnapshot,
   type Firestore,
 } from "firebase-admin/firestore";
+import { notifyDriversOfAlteracaoDecision } from "@/lib/driver-authorized-notice";
 import { getFirestore } from "@/lib/firebase-admin";
 import { refToDocId } from "@/lib/firestore-ref";
 import {
@@ -45,6 +46,46 @@ function normalizarCategoriaRef(db: Firestore, payload: Record<string, unknown>)
   const id = refToDocId(valor);
   if (id) payload.categoria_ref = db.collection("categorias").doc(id);
   else delete payload.categoria_ref;
+}
+
+/**
+ * Imagem de catálogo da viatura (para `imageURL`): a da cor escolhida em
+ * `viatura_cor_imagem` ou, sem cor/sem imagem da cor, a do modelo em
+ * `modelo_viatura`. Só links https (base64 não cabe no documento).
+ */
+async function catalogImageFor(
+  db: Firestore,
+  marca: unknown,
+  modelo: unknown,
+  cor: unknown,
+): Promise<string | null> {
+  const norm = (v: unknown) => (typeof v === "string" ? v.trim().toLowerCase() : "");
+  const m = norm(marca);
+  const mo = norm(modelo);
+  if (!m || !mo) return null;
+  const https = (v: unknown) =>
+    typeof v === "string" && /^https?:\/\//i.test(v.trim()) ? v.trim() : null;
+  try {
+    const modelos = await db.collection("modelo_viatura").get();
+    const doc = modelos.docs.find(
+      (d) => norm(d.get("marca")) === m && norm(d.get("modelo")) === mo,
+    );
+    if (!doc) return null;
+    const c = norm(cor);
+    if (c) {
+      const cores = await db
+        .collection("viatura_cor_imagem")
+        .where("modelo_viatura", "==", doc.ref)
+        .get();
+      const daCor = cores.docs.find((d) => norm(d.get("cor")) === c);
+      const img = https(daCor?.get("imagem"));
+      if (img) return img;
+    }
+    return https(doc.get("imagem"));
+  } catch (error) {
+    console.error("[alterar-dados] imagem de catálogo", error);
+    return null;
+  }
 }
 
 const GET_ALL_CHUNK = 100;
@@ -144,6 +185,7 @@ export async function applyAlterarDadosDecision(
   const unique = [...new Set(ids.filter(Boolean))];
   const failures: Array<{ id: string; error: string }> = [];
   const updatedIds: string[] = [];
+  const notifyUserIds: string[] = [];
 
   for (let i = 0; i < unique.length; i += GET_ALL_CHUNK) {
     const chunk = unique.slice(i, i + GET_ALL_CHUNK);
@@ -204,6 +246,16 @@ export async function applyAlterarDadosDecision(
         if (Object.keys(veiculo).length > 0) {
           normalizarCategoriaRef(db, veiculo);
           const atual = await findVehicleForUser(db, user.id);
+          // Marca/modelo/cor mudaram: a imagem de catálogo acompanha.
+          if (veiculo.marca || veiculo.modelo || veiculo.cor) {
+            const img = await catalogImageFor(
+              db,
+              veiculo.marca ?? atual?.data.marca,
+              veiculo.modelo ?? atual?.data.modelo,
+              veiculo.cor ?? atual?.data.cor,
+            );
+            if (img) veiculo.imageURL = img;
+          }
           if (atual) {
             batch.update(db.collection(VEICULOS).doc(atual.id), veiculo);
           } else {
@@ -219,10 +271,26 @@ export async function applyAlterarDadosDecision(
       batch.update(item.snap.ref, { estado });
       writes += 1;
       updatedIds.push(item.snap.id);
+      const alvo = usersByUid.get(item.uid);
+      if (alvo) notifyUserIds.push(alvo.id);
     }
 
     if (writes > 0) {
       await batch.commit();
+    }
+  }
+
+  // Push + e-mail ao motorista (aprovado ou rejeitado). Uma falha aqui não
+  // desfaz a decisão já gravada.
+  if (notifyUserIds.length > 0 && (estado === 1 || estado === 2)) {
+    try {
+      await notifyDriversOfAlteracaoDecision(
+        db,
+        notifyUserIds,
+        estado === 1 ? "approved" : "rejected",
+      );
+    } catch (error) {
+      console.error("[alterar-dados] falha ao avisar o motorista", error);
     }
   }
 
